@@ -1,2 +1,359 @@
 # vanilla-slider
 ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver visibility, MutationObserver auto-refresh, Pointer Events swipe, reduced-motion support, APG ARIA.
+
+`VanillaSlider` turns a scrollable list of slides into a carousel without taking over the scrolling: the browser does the scrolling and the snapping (CSS `scroll-snap`), the library adds what CSS cannot do on its own.
+
+- **Horizontal or vertical**: one option (`orientation`), fixed per instance.
+- **Prev / next buttons**, enabled and disabled automatically at the start and end of the list.
+- **Visibility tracking**: each slide gets an `is-visible` class and fires `show` / `hide` events when at least 80% of it (configurable) is in view. A slide larger than the container counts as visible once it fills it.
+- **Mouse swipe** on desktop (Pointer Events, mouse only: touch and pen keep native scrolling). The click that ends a swipe does not activate links inside the slides.
+- **Auto-refresh**: slides added, removed or moved at runtime are picked up by a `MutationObserver`.
+- **Scroll progress** exposed as two CSS custom properties, ready for edge shadows or fades.
+- **Accessibility**: WAI-ARIA APG carousel roles and labels, `aria-hidden` on slides out of view, keyboard focus moving into a hidden slide scrolls it into view, `prefers-reduced-motion` respected. Everything ARIA can be turned off.
+- **Configurable identifiers**: every class name, CSS variable, id and custom event name can be renamed.
+- **No build step, no runtime dependencies**: plain ES modules, about 15 KB minified including the helper module. A `scrollend` polyfill is loaded on demand only where the browser lacks the event.
+
+## Contents
+
+- [Configuration](#configuration)
+- [Events](#events)
+- [Code examples](#code-examples)
+  - [Load the module](#load-the-module)
+  - [Markup](#markup)
+  - [Minimal CSS](#minimal-css)
+  - [Horizontal slider](#horizontal-slider)
+  - [Vertical slider](#vertical-slider)
+  - [Listening to events](#listening-to-events)
+  - [Renaming classes and variables](#renaming-classes-and-variables)
+  - [Adding slides at runtime](#adding-slides-at-runtime)
+  - [Cleaning up](#cleaning-up)
+- [Demos](#demos)
+- [Public API](#public-api)
+- [Styling hooks](#styling-hooks)
+- [Behaviour details](#behaviour-details)
+- [Accessibility](#accessibility)
+- [Browser support](#browser-support)
+- [Project structure](#project-structure)
+- [License](#license)
+
+## Configuration
+
+```js
+new VanillaSlider(container, options);
+```
+
+`container` is the scrolling element (the one with `overflow: auto` and `scroll-snap-type`). It must contain at least one element with the slide class, otherwise the constructor throws.
+
+All options are optional. Defaults are exported as `VANILLA_SLIDER_DEFAULTS`. Unknown keys produce a `console.warn` and are ignored; invalid values fall back to the default.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `orientation` | `"horizontal"` \| `"vertical"` | `"horizontal"` | Scroll axis, fixed for the lifetime of the instance. Vertical needs a container with a constrained height and `overflow-y: auto`. |
+| `visibleRatio` | `number` (0 < n ≤ 1) | `0.8` | Fraction of a slide that must be in view to count as visible. Measured along the scroll axis against `min(slide size, container size)`. |
+| `applyAria` | `boolean` | `true` | Add ARIA roles and labels (see [Accessibility](#accessibility)). `false` writes no ARIA attribute at all. |
+| `ariaLabel` | `string` | `"Carousel"` | Accessible name of the container. Ignored if the container already has `aria-label` or `aria-labelledby`. |
+| `slideLabel` | `(n, total) => string` | `` (n, total) => `${n} of ${total}` `` | Accessible name of each slide. Ignored for slides with their own `aria-label` / `aria-labelledby`. Renumbered on every refresh. |
+| `scrollendPolyfill` | `string` \| `null` | `../polyfills/scrollend.polyfill.min.js`, resolved against the module URL | URL of the `scrollend` polyfill, imported only in browsers without native `scrollend`. `null` skips it and uses a built-in timer fallback. |
+| `ids.btnPrev` | `string` | `"btnPrev"` | Id of the previous button, used only if no button is found by class (see [Behaviour details](#behaviour-details)). |
+| `ids.btnNext` | `string` | `"btnNext"` | Id of the next button, same rule. |
+| `classes.slide` | `string` | `"slide"` | Class identifying the slides. |
+| `classes.visible` | `string` | `"is-visible"` | Added to slides in view. |
+| `classes.scrolling` | `string` | `"scrolling"` | On the container while it scrolls. Button clicks are ignored meanwhile. |
+| `classes.scrolledLeft` | `string` | `"scrolled-left"` | Horizontal: the container can scroll back. |
+| `classes.scrolledRight` | `string` | `"scrolled-right"` | Horizontal: the container can scroll forward. |
+| `classes.scrolledUp` | `string` | `"scrolled-up"` | Vertical: the container can scroll back. |
+| `classes.scrolledDown` | `string` | `"scrolled-down"` | Vertical: the container can scroll forward. |
+| `classes.scrollendPolyfilled` | `string` | `"scrollend-polyfilled"` | On the container when the polyfill was loaded. |
+| `classes.btnPrev` | `string` | `"btn-prev"` | Class of the previous button. |
+| `classes.btnNext` | `string` | `"btn-next"` | Class of the next button. |
+| `cssVars.shadowTop` | `string` | `"--scrollshadow-opacity-top"` | Scroll progress, 0 at the start, 1 at the end. Written on the container. |
+| `cssVars.shadowBottom` | `string` | `"--scrollshadow-opacity-bottom"` | `1 - progress`, or 0 when the content does not overflow. |
+| `events.show` | `string` | `"show"` | Name of the event fired when a slide becomes visible. |
+| `events.hide` | `string` | `"hide"` | Name of the event fired when a slide stops being visible. |
+| `events.imgLoad` | `string` | `"img-load"` | Name of the event the container listens to for a re-check (see [Events](#events)). |
+
+The `shadowTop` / `shadowBottom` names come from the original vertical use; in both orientations they mean "start" and "end".
+
+## Events
+
+| Event | Dispatched on | Bubbles | `detail` | When |
+| --- | --- | --- | --- | --- |
+| `show` | the slide | yes | the slide element | The slide becomes visible (crosses `visibleRatio`). |
+| `hide` | the slide | yes | the slide element | The slide stops being visible. |
+
+Both are `CustomEvent`s, fired only on transitions: no duplicates while a slide stays in the same state, and no `hide` for slides that were never visible. Since they bubble, one listener on the container covers every slide.
+
+The container also **listens** for `img-load`. Dispatch it when something changes the slide sizes without changing the container size (typically images without `width`/`height` finishing to load), so the buttons and the progress variables are re-evaluated:
+
+```js
+img.addEventListener("load", () => {
+	img.dispatchEvent(new CustomEvent("img-load", { bubbles: true }));
+});
+```
+
+All three names can be changed with the `events` option.
+
+## Code examples
+
+### Load the module
+
+The library is plain ES modules. `vanilla-slider.js` imports `../domUtils/domUtils.min.js` and, on demand, `../polyfills/scrollend.polyfill.min.js`, so keep the `src/` folder structure when you copy it.
+
+From a copy of the repository:
+
+```js
+import { VanillaSlider } from "./src/vanilla-slider/vanilla-slider.min.js";
+```
+
+From jsDelivr, which serves GitHub repositories with the right MIME type and CORS headers (pin a tag or a commit instead of `main` for production):
+
+```js
+import { VanillaSlider } from "https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@main/src/vanilla-slider/vanilla-slider.min.js";
+```
+
+The relative imports resolve against the module URL, so they are fetched from the same place.
+
+### Markup
+
+```html
+<div class="slider-frame">
+	<button class="btn-prev" type="button" aria-label="Previous slide" aria-controls="gallery">‹</button>
+	<button class="btn-next" type="button" aria-label="Next slide" aria-controls="gallery">›</button>
+
+	<div class="slider" id="gallery" tabindex="0">
+		<ul class="slider-track">
+			<li class="slide">
+				<figure>
+					<img src="photo-1.jpg" width="800" height="600" alt="…">
+					<figcaption>…</figcaption>
+				</figure>
+			</li>
+			<!-- more .slide elements -->
+		</ul>
+	</div>
+</div>
+```
+
+The buttons are optional. `tabindex="0"` makes the scrolling region reachable with the keyboard when the slides contain nothing focusable.
+
+### Minimal CSS
+
+The library does not ship CSS: the layout is yours. This is the minimum for snapping and sizing.
+
+```css
+.slider {
+	overflow-x: auto;
+	overflow-y: hidden;
+	scroll-snap-type: x mandatory;
+	overscroll-behavior-x: contain;
+}
+
+.slider-track {
+	display: flex;
+	gap: 1rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.slide {
+	flex: 0 0 80%; /* any size: the library adapts to it */
+	scroll-snap-align: start;
+}
+
+.btn-prev:disabled,
+.btn-next:disabled {
+	opacity: 0.3;
+}
+```
+
+For a vertical slider the container needs a height:
+
+```css
+.slider--vertical {
+	height: 32rem;
+	overflow-x: hidden;
+	overflow-y: auto;
+	scroll-snap-type: y mandatory;
+}
+
+.slider--vertical .slider-track {
+	flex-direction: column;
+	height: 100%;
+}
+```
+
+The [demo stylesheet](demo/demo.css) shows a complete responsive setup: container queries for 1, 2 or aspect-ratio-sized slides, and edge fades driven by the scroll progress variables.
+
+### Horizontal slider
+
+```js
+import { VanillaSlider } from "./src/vanilla-slider/vanilla-slider.min.js";
+
+const slider = new VanillaSlider(document.getElementById("gallery"), {
+	ariaLabel: "Photo gallery",
+});
+```
+
+### Vertical slider
+
+```js
+const slider = new VanillaSlider(document.getElementById("timeline"), {
+	orientation: "vertical",
+	ariaLabel: "Timeline",
+	visibleRatio: 0.6,
+});
+```
+
+### Listening to events
+
+```js
+const container = document.getElementById("gallery");
+
+container.addEventListener("show", (e) => {
+	const slide = e.target;
+	slide.querySelector("video")?.play();
+});
+
+container.addEventListener("hide", (e) => {
+	e.target.querySelector("video")?.pause();
+});
+```
+
+### Renaming classes and variables
+
+Pass only the keys you want to change; the others keep their defaults.
+
+```js
+new VanillaSlider(container, {
+	classes: { slide: "card", visible: "card--in-view", btnPrev: "nav-back", btnNext: "nav-forward" },
+	cssVars: { shadowTop: "--fade-start", shadowBottom: "--fade-end" },
+	events: { show: "card:show", hide: "card:hide" },
+});
+```
+
+### Adding slides at runtime
+
+Nothing to call: the slider observes its own subtree.
+
+```js
+const li = document.createElement("li");
+li.className = "slide";
+li.innerHTML = `<figure><img src="new.jpg" width="800" height="600" alt="…"></figure>`;
+container.querySelector(".slider-track").append(li);
+// visibility, ARIA labels ("n of N") and buttons are updated on the next frame
+```
+
+Call `slider.refresh()` yourself only if you change something the observer cannot see, such as the slide class of an existing element.
+
+### Cleaning up
+
+```js
+slider.destroy();
+```
+
+Removes listeners and observers, the classes and variables the slider set, and only the ARIA attributes it added (yours are left untouched). Creating a second instance on the same container destroys the first one automatically.
+
+## Demos
+
+Live on GitHub Pages:
+
+- [All demos](https://gpizzimenti.github.io/vanilla-slider/demo/)
+- [Horizontal](https://gpizzimenti.github.io/vanilla-slider/demo/horizontal.html): slides respond to the width of a resizable frame
+- [Vertical](https://gpizzimenti.github.io/vanilla-slider/demo/vertical.html): same layouts on the y axis, responding to the frame height
+
+Both demos use CSS container queries on the frame around the slider:
+
+| Container size on the scroll axis | Layout |
+| --- | --- |
+| under 400px | one slide fills the container |
+| 400px to 800px | two slides share it, 50% each |
+| over 800px | each slide is sized by its image's aspect ratio along the axis |
+
+On the other axis slides always take 100%. Each demo has size presets, an event log, and buttons to add or remove slides at runtime. Placeholder photos come from [Lorem Picsum](https://picsum.photos/).
+
+To run the demos locally, serve the repository root over HTTP (ES modules do not load from `file://`), for example with `npx serve .` or `python -m http.server`, and open `/demo/`.
+
+## Public API
+
+Exports: `VanillaSlider` (class) and `VANILLA_SLIDER_DEFAULTS` (frozen object with every default).
+
+| Method | Description |
+| --- | --- |
+| `goToNextSlide(skip = 1)` | Scrolls forward to the slide `skip` positions after the last visible one, aligned to the end edge. At the end of the list, scrolls to the end. |
+| `goToPrevSlide(skip = 1)` | Scrolls back to the slide `skip` positions before the first visible one, aligned to the start edge. At the start, scrolls to the start. |
+| `checkScroller(checkCallback?, changeCallback?)` | Re-evaluates whether the container can scroll back or forward and updates classes, buttons and progress variables. Both callbacks receive `(canGoBack, canGoForward, container)`; `changeCallback` runs only when the state changed. |
+| `refresh()` | Re-scans the slides: visibility, ARIA labels, scroll state. Called automatically on DOM changes. |
+| `destroy()` | See [Cleaning up](#cleaning-up). |
+
+## Styling hooks
+
+Classes on the **container** (default names):
+
+- `scrolling` while it scrolls;
+- `scrolled-left` / `scrolled-right` (horizontal) or `scrolled-up` / `scrolled-down` (vertical) when it can scroll in that direction;
+- `scrollend-polyfilled` when the polyfill was loaded.
+
+Class on the **slides**: `is-visible`.
+
+CSS custom properties on the **container**: `--scrollshadow-opacity-top` (scroll progress 0 → 1) and `--scrollshadow-opacity-bottom` (1 → 0). For example, an edge fade:
+
+```css
+.slider {
+	--fade-start: calc(1 - var(--scrollshadow-opacity-top, 0));
+	--fade-end: calc(1 - var(--scrollshadow-opacity-bottom, 0));
+	mask-image: linear-gradient(
+		to right,
+		rgb(0 0 0 / var(--fade-start)),
+		#000 2.5rem,
+		#000 calc(100% - 2.5rem),
+		rgb(0 0 0 / var(--fade-end))
+	);
+}
+```
+
+The `disabled` attribute on the prev/next buttons is toggled by the slider.
+
+## Behaviour details
+
+- **Buttons lookup**: inside the container first (by class), then inside its parent element, then by id in the whole document as a last resort. With several sliders on a page, keep each pair of buttons next to its own container.
+- **Buttons** are ignored while the container is scrolling, so repeated clicks do not stack.
+- **Mouse swipe**: a horizontal (or vertical) drag of at least 50px completed within 500ms moves by as many slides as are currently visible. Native image and link dragging is disabled inside the container for this to work.
+- **Scrolling** uses `scrollTo()` on the container only, so the page never jumps. During a programmatic scroll the target slide gets a temporary inline `scroll-snap-align`, removed when the scroll ends.
+- **Reduced motion**: with `prefers-reduced-motion: reduce` scrolling is instant. If your CSS sets `scroll-behavior: smooth` on the container, reset it in the same media query.
+- **`scrollend`**: browsers without the native event get the polyfill (see `scrollendPolyfill`); if it fails to load, or the option is `null`, a 150ms debounce on `scroll` takes its place.
+- **One instance per container**: creating a new one destroys the previous one with a warning.
+
+## Accessibility
+
+With `applyAria: true` (default) the slider follows the [WAI-ARIA APG carousel pattern](https://www.w3.org/WAI/ARIA/apg/patterns/carousel/):
+
+- container: `role="region"`, `aria-roledescription="carousel"`, `aria-label` (from `ariaLabel`);
+- each slide: `role="group"`, `aria-roledescription="slide"`, `aria-label="n of N"` (from `slideLabel`);
+- slides out of view: `aria-hidden="true"`.
+
+Attributes you set in the markup are never overwritten. When keyboard focus moves into a slide that is out of view (for example tabbing to a link inside it), the slider scrolls that slide into view.
+
+`aria-hidden` on a slide that still contains focusable elements is a known trade-off: automated checkers such as axe report it (`aria-hidden-focus`). It is resolved as soon as focus enters the slide, because the slide then scrolls into view and loses `aria-hidden`. If you need a clean audit, set `applyAria: false` and manage visibility yourself, for example with `inert`.
+
+Give the prev/next buttons an accessible name (`aria-label`) when they contain only an icon.
+
+## Browser support
+
+Current evergreen browsers. The newest language feature used is `Object.hasOwn`, which sets the approximate floor: Chrome / Edge 93, Firefox 92, Safari 15.4. The library also relies on `IntersectionObserver`, `ResizeObserver`, `MutationObserver`, Pointer Events and `CSS.escape`.
+
+The demo stylesheet additionally uses CSS container queries and `color-mix()` (Chrome 111, Firefox 113, Safari 16.2).
+
+## Project structure
+
+```
+src/
+  vanilla-slider/   vanilla-slider.js, vanilla-slider.min.js   the library
+  domUtils/         domUtils.js, domUtils.min.js               helpers imported by the library
+  polyfills/        scrollend.polyfill.js, .min.js             loaded on demand
+demo/               index.html, horizontal.html, vertical.html, demo.css, demo.js
+```
+
+## License
+
+[MIT](LICENSE) © 2026 Giuseppe Pizzimenti

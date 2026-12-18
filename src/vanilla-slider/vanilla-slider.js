@@ -1,0 +1,951 @@
+import { getSiblings, isScrollable } from "../domUtils/domUtils.min.js";
+
+/*-----------------------------------------------------------------------------------------------*/
+
+/**
+ * Per-axis property names, so the component logic is written once for both orientations.
+ * - scrollPos / scrollSize / clientSize / clientStart: element properties
+ * - start / end / size: DOMRect properties (also used on IntersectionObserverEntry rects)
+ * - pointer: PointerEvent coordinate;  scrollKey: scrollTo() option
+ * - canStart / canEnd: keys returned by isScrollable();  classStart / classEnd: keys of `classes`
+ */
+const AXES = Object.freeze({
+	horizontal: Object.freeze({
+		scrollPos: "scrollLeft",
+		scrollSize: "scrollWidth",
+		clientSize: "clientWidth",
+		clientStart: "clientLeft",
+		start: "left",
+		end: "right",
+		size: "width",
+		pointer: "clientX",
+		scrollKey: "left",
+		canStart: "left",
+		canEnd: "right",
+		classStart: "scrolledLeft",
+		classEnd: "scrolledRight",
+	}),
+	vertical: Object.freeze({
+		scrollPos: "scrollTop",
+		scrollSize: "scrollHeight",
+		clientSize: "clientHeight",
+		clientStart: "clientTop",
+		start: "top",
+		end: "bottom",
+		size: "height",
+		pointer: "clientY",
+		scrollKey: "top",
+		canStart: "up",
+		canEnd: "down",
+		classStart: "scrolledUp",
+		classEnd: "scrolledDown",
+	}),
+});
+
+/**
+ * Default options. Every identifier the component reads from or writes to the DOM
+ * (ids, class names, CSS custom properties, custom events) can be overridden per instance.
+ * Native events (scroll, scrollend, focusin, pointer*) are not configurable.
+ */
+export const VANILLA_SLIDER_DEFAULTS = Object.freeze({
+	/**
+	 * Scroll axis: "horizontal" or "vertical". Fixed for the lifetime of the instance.
+	 * The container needs a constrained height and overflow-y: auto for "vertical".
+	 */
+	orientation: "horizontal",
+
+	/**
+	 * Apply ARIA attributes (role, aria-roledescription, aria-label on container and slides, and
+	 * aria-hidden on slides that are not visible). Set to false to leave ARIA entirely to you.
+	 * The focus handling (scrolling a slide into view when it receives keyboard focus) is not ARIA
+	 * and stays active.
+	 */
+	applyAria: true,
+
+	/** Accessible name of the carousel (used only if the container has no aria-label/-labelledby). */
+	ariaLabel: "Carousel",
+
+	/**
+	 * Fraction (0-1] of a slide that must be visible to count as visible (class `visible`, `show`
+	 * event). Measured along the scroll axis against min(slide size, container size), so a slide
+	 * larger than the container counts as visible once it fills the container.
+	 */
+	visibleRatio: 0.8,
+
+	/** Accessible name of each slide (used only if the slide has no aria-label/-labelledby). */
+	slideLabel: (n, total) => `${n} of ${total}`,
+
+	/**
+	 * URL of the `scrollend` polyfill, loaded with a dynamic import() only in browsers without
+	 * native support. Resolved relative to this module, so it works when the library is served
+	 * together with its `polyfills/` folder (repo, GitHub Pages, jsDelivr). Set to null to skip
+	 * it: a built-in timer fallback is used instead.
+	 */
+	scrollendPolyfill: new URL(
+		"../polyfills/scrollend.polyfill.min.js",
+		import.meta.url,
+	).href,
+
+	/** Element ids used as a last-resort lookup for the prev/next buttons. */
+	ids: Object.freeze({
+		btnPrev: "btnPrev",
+		btnNext: "btnNext",
+	}),
+
+	/** Class names: read (slide, btnPrev, btnNext) and written (all the others). */
+	classes: Object.freeze({
+		slide: "slide",
+		visible: "is-visible",
+		scrolling: "scrolling",
+		scrolledLeft: "scrolled-left",
+		scrolledRight: "scrolled-right",
+		scrolledUp: "scrolled-up",
+		scrolledDown: "scrolled-down",
+		scrollendPolyfilled: "scrollend-polyfilled",
+		btnPrev: "btn-prev",
+		btnNext: "btn-next",
+	}),
+
+	/** CSS custom properties written on the container. */
+	cssVars: Object.freeze({
+		shadowTop: "--scrollshadow-opacity-top",
+		shadowBottom: "--scrollshadow-opacity-bottom",
+	}),
+
+	/** Custom event names: dispatched (show, hide) and listened to (imgLoad). */
+	events: Object.freeze({
+		show: "show",
+		hide: "hide",
+		imgLoad: "img-load",
+	}),
+});
+
+const OPTION_GROUPS = ["ids", "classes", "cssVars", "events"];
+
+/** Fine-grained thresholds: the observer must fire as the visible portion changes, not just at 0.8. */
+const THRESHOLDS = Array.from({ length: 101 }, (_, i) => i / 100);
+
+/** Merge user options over the defaults (one level deep for the identifier groups). */
+function mergeOptions(options = {}) {
+	const defaults = VANILLA_SLIDER_DEFAULTS;
+
+	for (const key of Object.keys(options)) {
+		if (!(key in defaults)) {
+			console.warn(`VanillaSlider: unknown option "${key}" ignored.`);
+		}
+	}
+
+	const orientation = options.orientation ?? defaults.orientation;
+
+	if (!Object.hasOwn(AXES, orientation)) {
+		console.warn(
+			`VanillaSlider: invalid orientation "${orientation}", using "${defaults.orientation}".`,
+		);
+	}
+
+	const merged = {
+		orientation: Object.hasOwn(AXES, orientation)
+			? orientation
+			: defaults.orientation,
+		applyAria:
+			typeof options.applyAria === "boolean"
+				? options.applyAria
+				: defaults.applyAria,
+		ariaLabel: options.ariaLabel ?? defaults.ariaLabel,
+		slideLabel: options.slideLabel ?? defaults.slideLabel,
+		scrollendPolyfill:
+			options.scrollendPolyfill === null || options.scrollendPolyfill === false
+				? null
+				: typeof options.scrollendPolyfill === "string" &&
+						options.scrollendPolyfill
+					? options.scrollendPolyfill
+					: defaults.scrollendPolyfill,
+		visibleRatio:
+			Number.isFinite(options.visibleRatio) &&
+			options.visibleRatio > 0 &&
+			options.visibleRatio <= 1
+				? options.visibleRatio
+				: defaults.visibleRatio,
+	};
+
+	for (const group of OPTION_GROUPS) {
+		merged[group] = { ...defaults[group] };
+
+		for (const [key, value] of Object.entries(options[group] ?? {})) {
+			if (!(key in defaults[group])) {
+				console.warn(
+					`VanillaSlider: unknown option "${group}.${key}" ignored.`,
+				);
+			} else if (typeof value === "string" && value) {
+				merged[group][key] = value;
+			}
+		}
+	}
+
+	return merged;
+}
+
+/*-----------------------------------------------------------------------------------------------*/
+
+export class VanillaSlider {
+	/** One live instance per container: re-initializing replaces the previous one. */
+	static #instances = new WeakMap();
+
+	// ── Private fields ───────────────────────────────────────────────────────────
+
+	#scrollingContainer;
+	#btnPrev;
+	#btnNext;
+
+	// Config
+	#opts; // merged options
+	#sel; // precomputed CSS selectors derived from the class names
+	#axis; // property names for the configured orientation (see AXES)
+
+	// Observers
+	#resizeObserver;
+	#mutationObserver;
+	#slideObserver;
+
+	// Bound event handlers
+	#onScroll;
+	#onScrollEnd;
+	#onImgLoad;
+	#onBtnPrevClick;
+	#onBtnNextClick;
+	#onNativeDragStart;
+	#onPointerDown;
+	#onPointerUp;
+	#onPointerCancel;
+	#onClickCapture;
+	#onFocusIn;
+
+	// State
+	#destroyed = false;
+	#snapped = null; // slide with a temporary inline scroll-snap-align
+	#shadowRaf = 0; // pending requestAnimationFrame id for the shadows
+	#scrollFallback = false; // true when scrollend polyfill failed to load
+	#scrollFallbackTimer = 0;
+	#suppressClick = false; // swallow the click that follows a mouse swipe
+	#addedAria = []; // [element, attribute] pairs added by this instance
+	#autoLabelled = new WeakSet(); // slides whose aria-label was generated by this instance
+	#refreshRaf = 0; // pending refresh scheduled by the MutationObserver
+
+	// ── Constructor ──────────────────────────────────────────────────────────────
+
+	/**
+	 * @param {HTMLElement} scrollingContainer
+	 * @param {Object} [options] - See VANILLA_SLIDER_DEFAULTS for every key and its default.
+	 * @param {"horizontal"|"vertical"} [options.orientation] - default "horizontal"
+	 * @param {boolean} [options.applyAria] - default true; false = no ARIA attributes at all
+	 * @param {string} [options.ariaLabel]
+	 * @param {number} [options.visibleRatio] - 0 < ratio <= 1, default 0.8
+	 * @param {(n: number, total: number) => string} [options.slideLabel]
+	 * @param {string|null} [options.scrollendPolyfill] - polyfill URL; null = timer fallback
+	 * @param {Object} [options.ids]      - { btnPrev, btnNext }
+	 * @param {Object} [options.classes]  - { slide, visible, scrolling, scrolledLeft, scrolledRight,
+	 *                                        scrolledUp, scrolledDown, scrollendPolyfilled,
+	 *                                        btnPrev, btnNext }
+	 * @param {Object} [options.cssVars]  - { shadowTop, shadowBottom }
+	 * @param {Object} [options.events]   - { show, hide, imgLoad }
+	 */
+	constructor(scrollingContainer, options = {}) {
+		if (!scrollingContainer) {
+			throw new Error(
+				"VanillaSlider initialization failed: container is empty or not provided.",
+			);
+		}
+
+		const previous = VanillaSlider.#instances.get(scrollingContainer);
+		if (previous) {
+			console.warn(
+				"VanillaSlider: container already initialized, replacing the previous instance.",
+			);
+			previous.destroy();
+		}
+
+		this.#scrollingContainer = scrollingContainer;
+		this.#opts = mergeOptions(options);
+		this.#axis = AXES[this.#opts.orientation];
+
+		const { classes: c, events: ev, ids } = this.#opts;
+		const slideSel = `.${CSS.escape(c.slide)}`;
+
+		this.#sel = {
+			slide: slideSel,
+			visibleSlide: `${slideSel}.${CSS.escape(c.visible)}`,
+			btnPrev: `.${CSS.escape(c.btnPrev)}`,
+			btnNext: `.${CSS.escape(c.btnNext)}`,
+		};
+
+		const slides = scrollingContainer.querySelectorAll(this.#sel.slide);
+
+		if (!slides?.length) {
+			throw new Error("VanillaSlider initialization failed: no slides found.");
+		}
+
+		VanillaSlider.#instances.set(scrollingContainer, this);
+
+		this.#setupContainerAria();
+		this.#setupSlidesAria();
+		this.#observeSlides();
+
+		// Scoped lookup first, global id only as last resort.
+		const findButton = (id, selector) =>
+			scrollingContainer.querySelector(selector) ??
+			scrollingContainer.parentElement?.querySelector(selector) ??
+			document.getElementById(id);
+
+		this.#btnPrev = findButton(ids.btnPrev, this.#sel.btnPrev);
+		this.#btnNext = findButton(ids.btnNext, this.#sel.btnNext);
+
+		// ── Bind handlers ──────────────────────────────────────────────────────────
+
+		this.#onScroll = () => {
+			scrollingContainer.classList.add(c.scrolling);
+			this.#setScrollingShadows();
+
+			// If the scrollend polyfill is unavailable, emulate scrollend with a debounce
+			// so the "scrolling" class (and the buttons it blocks) can never get stuck.
+			if (this.#scrollFallback) {
+				clearTimeout(this.#scrollFallbackTimer);
+				this.#scrollFallbackTimer = setTimeout(() => this.#onScrollEnd(), 150);
+			}
+		};
+
+		this.#onScrollEnd = () => {
+			scrollingContainer.classList.remove(c.scrolling);
+			this.#clearSnapped();
+			this.checkScroller();
+		};
+
+		this.#onImgLoad = () => this.checkScroller();
+
+		// Keyboard (Tab) focus reaching a slide that is not visible: bring it into view.
+		this.#onFocusIn = (e) => {
+			const slide = e.target.closest?.(this.#sel.slide);
+
+			if (
+				!slide ||
+				!scrollingContainer.contains(slide) ||
+				slide.classList.contains(c.visible)
+			) {
+				return;
+			}
+
+			const scRect = scrollingContainer.getBoundingClientRect();
+			const slideRect = slide.getBoundingClientRect();
+
+			const { start } = this.#axis;
+
+			this.#scrollToSlide(
+				slide,
+				slideRect[start] < scRect[start] ? "start" : "end",
+			);
+		};
+
+		this.#onBtnPrevClick = (e) => {
+			if (scrollingContainer.classList.contains(c.scrolling)) {
+				return false;
+			}
+			e.stopPropagation();
+			this.goToPrevSlide();
+		};
+
+		this.#onBtnNextClick = (e) => {
+			if (scrollingContainer.classList.contains(c.scrolling)) {
+				return false;
+			}
+			e.stopPropagation();
+			this.goToNextSlide();
+		};
+
+		// ── Attach observers & listeners ───────────────────────────────────────────
+
+		this.#resizeObserver = new ResizeObserver(() => this.checkScroller());
+		this.#resizeObserver.observe(scrollingContainer);
+
+		// Auto-refresh when slides are added, removed or moved. Only childList is observed, so the
+		// attributes/classes this component sets on slides never retrigger it.
+		const involvesSlide = (nodes) =>
+			Array.from(nodes).some(
+				(n) =>
+					n.nodeType === Node.ELEMENT_NODE &&
+					(n.matches(this.#sel.slide) || n.querySelector(this.#sel.slide)),
+			);
+
+		this.#mutationObserver = new MutationObserver((mutations) => {
+			if (
+				mutations.some(
+					(m) => involvesSlide(m.addedNodes) || involvesSlide(m.removedNodes),
+				)
+			) {
+				this.#scheduleRefresh();
+			}
+		});
+		this.#mutationObserver.observe(scrollingContainer, {
+			childList: true,
+			subtree: true,
+		});
+
+		scrollingContainer.addEventListener("scroll", this.#onScroll, {
+			passive: true,
+		});
+		scrollingContainer.addEventListener("scrollend", this.#onScrollEnd, {
+			passive: true,
+		});
+		scrollingContainer.addEventListener(ev.imgLoad, this.#onImgLoad);
+		scrollingContainer.addEventListener("focusin", this.#onFocusIn);
+
+		if (this.#btnPrev) {
+			this.#btnPrev.addEventListener("click", this.#onBtnPrevClick);
+		}
+
+		if (this.#btnNext) {
+			this.#btnNext.addEventListener("click", this.#onBtnNextClick);
+		}
+
+		this.#setDesktopScroller();
+		this.#loadScrollendPolyfill();
+	}
+
+	// ── Public API ───────────────────────────────────────────────────────────────
+
+	/**
+	 * Scroll to the previous slide.
+	 * @param {number} [skip=1]
+	 */
+	goToPrevSlide(skip = 1) {
+		const sc = this.#scrollingContainer;
+		const firstVisibleSlide = sc.querySelector(this.#sel.visibleSlide);
+		const previousHiddenSlides = firstVisibleSlide
+			? getSiblings(firstVisibleSlide, false, skip, this.#sel.slide)
+			: null;
+		const slideToGo = previousHiddenSlides?.length
+			? previousHiddenSlides.reverse()[0]
+			: null;
+
+		if (slideToGo) {
+			this.#scrollToSlide(slideToGo, "start");
+		} else {
+			// Button state is updated by checkScroller() on scrollend.
+			sc.scrollTo({
+				[this.#axis.scrollKey]: 0,
+				behavior: this.#scrollBehavior(),
+			});
+		}
+	}
+
+	/**
+	 * Scroll to the next slide.
+	 * @param {number} [skip=1]
+	 */
+	goToNextSlide(skip = 1) {
+		const sc = this.#scrollingContainer;
+
+		const visibleSlides = sc.querySelectorAll(this.#sel.visibleSlide);
+		const lastVisibleSlide = visibleSlides.length
+			? visibleSlides[visibleSlides.length - 1]
+			: null;
+		const nextHiddenSlides = lastVisibleSlide
+			? getSiblings(lastVisibleSlide, true, skip, this.#sel.slide)
+			: null;
+		const slideToGo = nextHiddenSlides?.length
+			? nextHiddenSlides.reverse()[0]
+			: null;
+
+		if (slideToGo) {
+			this.#scrollToSlide(slideToGo, "end");
+		} else {
+			// Button state is updated by checkScroller() on scrollend.
+			sc.scrollTo({
+				[this.#axis.scrollKey]: sc[this.#axis.scrollSize],
+				behavior: this.#scrollBehavior(),
+			});
+		}
+	}
+
+	/**
+	 * Re-evaluate scroll state and update button/class state accordingly.
+	 *
+	 * @param {Function} [checkCallback]  - Called with (canGoBack, canGoForward, container):
+	 *                                      left/right when horizontal, up/down when vertical
+	 * @param {Function} [changeCallback] - Called when scroll state changes
+	 */
+	checkScroller(checkCallback, changeCallback) {
+		const sc = this.#scrollingContainer;
+		const btnPrev = this.#btnPrev;
+		const btnNext = this.#btnNext;
+		const { canStart, canEnd, classStart, classEnd } = this.#axis;
+		const startClass = this.#opts.classes[classStart];
+		const endClass = this.#opts.classes[classEnd];
+
+		const wasScrolledStart = sc.classList.contains(startClass);
+		const wasScrolledEnd = sc.classList.contains(endClass);
+
+		const scrolling = isScrollable(sc);
+		const canGoBack = scrolling[canStart]; // left (horizontal) / up (vertical)
+		const canGoForward = scrolling[canEnd]; // right (horizontal) / down (vertical)
+
+		sc.classList.toggle(startClass, canGoBack);
+		sc.classList.toggle(endClass, canGoForward);
+
+		if (
+			changeCallback &&
+			(canGoBack !== wasScrolledStart || canGoForward !== wasScrolledEnd)
+		) {
+			changeCallback(canGoBack, canGoForward, sc);
+		}
+
+		btnPrev?.toggleAttribute("disabled", !canGoBack);
+		btnNext?.toggleAttribute("disabled", !canGoForward);
+
+		if (checkCallback) {
+			checkCallback(canGoBack, canGoForward, sc);
+		}
+
+		this.#setScrollingShadows();
+	}
+
+	/**
+	 * Re-scan the slides: re-observe visibility, refresh ARIA labels and scroll state.
+	 * Called automatically by the MutationObserver; can also be called manually.
+	 */
+	refresh() {
+		if (this.#destroyed) {
+			return;
+		}
+
+		const sc = this.#scrollingContainer;
+
+		if (this.#snapped && !sc.contains(this.#snapped)) {
+			this.#snapped = null;
+		}
+
+		this.#setupSlidesAria();
+		this.#observeSlides();
+		this.checkScroller();
+	}
+
+	/**
+	 * Remove all event listeners, disconnect observers, and reset DOM state.
+	 */
+	destroy() {
+		const sc = this.#scrollingContainer;
+		const { classes: c, cssVars: vars, events: ev } = this.#opts;
+
+		this.#destroyed = true; // stops a pending polyfill import from touching the DOM
+
+		// Pending async work
+		clearTimeout(this.#scrollFallbackTimer);
+		cancelAnimationFrame(this.#shadowRaf);
+		cancelAnimationFrame(this.#refreshRaf);
+		this.#shadowRaf = 0;
+		this.#refreshRaf = 0;
+
+		// Observers
+		this.#resizeObserver?.disconnect();
+		this.#mutationObserver?.disconnect();
+		this.#slideObserver?.disconnect();
+		this.#slideObserver = null;
+
+		// Container listeners
+		sc.removeEventListener("scroll", this.#onScroll);
+		sc.removeEventListener("scrollend", this.#onScrollEnd);
+		sc.removeEventListener(ev.imgLoad, this.#onImgLoad);
+		sc.removeEventListener("focusin", this.#onFocusIn);
+
+		// Desktop pointer listeners
+		if (this.#onNativeDragStart) {
+			sc.removeEventListener("dragstart", this.#onNativeDragStart);
+		}
+		if (this.#onPointerDown) {
+			sc.removeEventListener("pointerdown", this.#onPointerDown);
+		}
+		if (this.#onClickCapture) {
+			sc.removeEventListener("click", this.#onClickCapture, true);
+		}
+		if (this.#onPointerUp) {
+			document.removeEventListener("pointerup", this.#onPointerUp);
+		}
+		if (this.#onPointerCancel) {
+			document.removeEventListener("pointercancel", this.#onPointerCancel);
+		}
+
+		// Button listeners
+		this.#btnPrev?.removeEventListener("click", this.#onBtnPrevClick);
+		this.#btnNext?.removeEventListener("click", this.#onBtnNextClick);
+
+		// DOM state cleanup
+		this.#clearSnapped();
+		this.#teardownAria();
+		sc.classList.remove(
+			c.scrolling,
+			c.scrolledLeft,
+			c.scrolledRight,
+			c.scrolledUp,
+			c.scrolledDown,
+			c.scrollendPolyfilled,
+		);
+		sc.style.removeProperty(vars.shadowTop);
+		sc.style.removeProperty(vars.shadowBottom);
+
+		if (VanillaSlider.#instances.get(sc) === this) {
+			VanillaSlider.#instances.delete(sc);
+		}
+	}
+
+	// ── Private helpers ──────────────────────────────────────────────────────────
+
+	/** "auto" (no animation, unless CSS scroll-behavior says otherwise) when the user prefers reduced motion. */
+	#scrollBehavior() {
+		return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+			? "auto"
+			: "smooth";
+	}
+
+	#setIfMissing(el, name, value) {
+		if (el.hasAttribute(name)) {
+			return false;
+		}
+		el.setAttribute(name, value);
+		this.#addedAria.push([el, name]);
+		return true;
+	}
+
+	/** Carousel semantics on the container (author-provided attributes are never overridden). */
+	#setupContainerAria() {
+		if (!this.#opts.applyAria) {
+			return;
+		}
+
+		const sc = this.#scrollingContainer;
+
+		this.#setIfMissing(sc, "role", "region");
+		this.#setIfMissing(sc, "aria-roledescription", "carousel");
+
+		if (!sc.hasAttribute("aria-labelledby")) {
+			this.#setIfMissing(sc, "aria-label", this.#opts.ariaLabel);
+		}
+	}
+
+	/**
+	 * Slide semantics (APG): role=group, aria-roledescription=slide, aria-label="n di N".
+	 * Idempotent: safe to re-run after the slide list changes; generated labels are renumbered.
+	 */
+	#setupSlidesAria() {
+		if (!this.#opts.applyAria) {
+			return;
+		}
+
+		const sc = this.#scrollingContainer;
+
+		// Forget bookkeeping for slides that left the DOM.
+		this.#addedAria = this.#addedAria.filter(
+			([el]) => el === sc || sc.contains(el),
+		);
+
+		const slides = sc.querySelectorAll(this.#sel.slide);
+
+		slides.forEach((slide, i) => {
+			this.#setIfMissing(slide, "role", "group");
+			this.#setIfMissing(slide, "aria-roledescription", "slide");
+
+			if (!slide.hasAttribute("aria-labelledby")) {
+				const label = this.#opts.slideLabel(i + 1, slides.length);
+
+				if (this.#autoLabelled.has(slide)) {
+					slide.setAttribute("aria-label", label);
+				} else if (this.#setIfMissing(slide, "aria-label", label)) {
+					this.#autoLabelled.add(slide);
+				}
+			}
+		});
+	}
+
+	/**
+	 * (Re)create the visibility observer on the current slides.
+	 * Existing visibility state is kept: the observer's initial notification only changes (and
+	 * dispatches show/hide for) the slides whose state actually differs, so a refresh causes
+	 * no flicker and no duplicate events.
+	 */
+	#observeSlides() {
+		const sc = this.#scrollingContainer;
+		const { classes: c } = this.#opts;
+		const slides = sc.querySelectorAll(this.#sel.slide);
+
+		this.#slideObserver?.disconnect();
+		this.#slideObserver = null;
+
+		if (this.#opts.applyAria) {
+			for (const slide of slides) {
+				if (!slide.classList.contains(c.visible)) {
+					slide.setAttribute("aria-hidden", "true");
+				}
+			}
+		}
+
+		if (!slides.length) {
+			return;
+		}
+
+		// root = the scroll container, so clipping is measured against it (not the viewport).
+		this.#slideObserver = new IntersectionObserver(
+			(entries) => this.#onSlideIntersection(entries),
+			{
+				root: sc,
+				threshold: THRESHOLDS,
+			},
+		);
+
+		for (const slide of slides) {
+			this.#slideObserver.observe(slide);
+		}
+	}
+
+	#onSlideIntersection(entries) {
+		const { classes: c, events: ev, visibleRatio, applyAria } = this.#opts;
+		const { size, clientSize } = this.#axis;
+		const rootSize = this.#scrollingContainer[clientSize];
+
+		for (const entry of entries) {
+			const slide = entry.target;
+			const denominator = Math.min(entry.boundingClientRect[size], rootSize);
+
+			// Small tolerance: the observer reports at 1% steps.
+			const isVisible =
+				entry.isIntersecting &&
+				denominator > 0 &&
+				entry.intersectionRect[size] / denominator >= visibleRatio - 0.005;
+
+			if (isVisible === slide.classList.contains(c.visible)) {
+				continue; // no transition
+			}
+
+			slide.classList.toggle(c.visible, isVisible);
+
+			if (applyAria) {
+				if (isVisible) {
+					slide.removeAttribute("aria-hidden");
+				} else {
+					slide.setAttribute("aria-hidden", "true");
+				}
+			}
+
+			slide.dispatchEvent(
+				new CustomEvent(isVisible ? ev.show : ev.hide, {
+					detail: slide,
+					bubbles: true,
+				}),
+			);
+		}
+	}
+
+	/** Coalesce bursts of DOM mutations into a single refresh per frame. */
+	#scheduleRefresh() {
+		if (this.#refreshRaf || this.#destroyed) {
+			return;
+		}
+
+		this.#refreshRaf = requestAnimationFrame(() => {
+			this.#refreshRaf = 0;
+			this.refresh();
+		});
+	}
+
+	#teardownAria() {
+		if (!this.#opts.applyAria) {
+			return;
+		}
+
+		for (const [el, name] of this.#addedAria) {
+			el.removeAttribute(name);
+		}
+		this.#addedAria = [];
+
+		for (const slide of this.#scrollingContainer.querySelectorAll(
+			this.#sel.slide,
+		)) {
+			slide.removeAttribute("aria-hidden");
+		}
+	}
+
+	/**
+	 * Scroll only the container (never ancestors / the page), aligning the slide to the start
+	 * or end edge of the container's visible area. The temporary inline scroll-snap-align is
+	 * tracked and removed on scrollend.
+	 */
+	#scrollToSlide(slide, align) {
+		const sc = this.#scrollingContainer;
+		const scRect = sc.getBoundingClientRect();
+		const slideRect = slide.getBoundingClientRect();
+
+		const { start, end, clientStart, clientSize, scrollPos, scrollKey } =
+			this.#axis;
+
+		const viewStart = scRect[start] + sc[clientStart];
+		const viewEnd = viewStart + sc[clientSize];
+
+		const delta =
+			align === "start"
+				? slideRect[start] - viewStart
+				: slideRect[end] - viewEnd;
+
+		this.#clearSnapped();
+		this.#snapped = slide;
+		slide.style.scrollSnapAlign = align;
+
+		sc.scrollTo({
+			[scrollKey]: sc[scrollPos] + delta,
+			behavior: this.#scrollBehavior(),
+		});
+	}
+
+	#clearSnapped() {
+		if (this.#snapped) {
+			this.#snapped.style.removeProperty("scroll-snap-align");
+			this.#snapped = null;
+		}
+	}
+
+	/** Coalesced, clamped, based on the scroll container itself. */
+	#setScrollingShadows() {
+		if (this.#shadowRaf) {
+			return;
+		}
+
+		this.#shadowRaf = requestAnimationFrame(() => {
+			this.#shadowRaf = 0;
+
+			const sc = this.#scrollingContainer;
+			const { shadowTop, shadowBottom } = this.#opts.cssVars;
+			const { scrollSize, clientSize, scrollPos } = this.#axis;
+			const maxScroll = sc[scrollSize] - sc[clientSize];
+			const progress =
+				maxScroll > 0 ? Math.min(1, Math.max(0, sc[scrollPos] / maxScroll)) : 0;
+
+			sc.style.setProperty(shadowTop, progress);
+			sc.style.setProperty(shadowBottom, maxScroll > 0 ? 1 - progress : 0);
+		});
+	}
+
+	/**
+	 * Mouse swipe via Pointer Events instead of HTML5 drag & drop (along the scroll axis).
+	 * - Mouse only (touch/pen use native scrolling), so hybrid devices keep working.
+	 * - No draggable attribute, no dragImage, no reliance on dragend coordinates.
+	 */
+	#setDesktopScroller() {
+		const sc = this.#scrollingContainer;
+		const threshold = 50;
+		const allowedTime = 500;
+
+		const { pointer } = this.#axis;
+
+		let startPos = 0;
+		let startTime = 0;
+
+		// Native drag of images/links would fire pointercancel and abort the swipe.
+		this.#onNativeDragStart = (e) => e.preventDefault();
+
+		this.#onPointerDown = (e) => {
+			if (e.pointerType !== "mouse" || e.button !== 0) {
+				return;
+			}
+
+			startPos = e[pointer];
+			startTime = Date.now();
+
+			document.addEventListener("pointerup", this.#onPointerUp);
+			document.addEventListener("pointercancel", this.#onPointerCancel);
+		};
+
+		this.#onPointerUp = (e) => {
+			document.removeEventListener("pointerup", this.#onPointerUp);
+			document.removeEventListener("pointercancel", this.#onPointerCancel);
+
+			const elapsed = Date.now() - startTime;
+			const diff = e[pointer] - startPos;
+
+			if (Math.abs(diff) < threshold) {
+				return;
+			}
+
+			// The click that follows a swipe must not activate links/buttons inside slides.
+			this.#suppressClick = true;
+			setTimeout(() => {
+				this.#suppressClick = false;
+			}, 0);
+
+			if (elapsed <= allowedTime) {
+				const nrVisibleSlides = sc.querySelectorAll(
+					this.#sel.visibleSlide,
+				).length;
+
+				if (diff > 0) {
+					this.goToPrevSlide(nrVisibleSlides);
+				} else {
+					this.goToNextSlide(nrVisibleSlides);
+				}
+			}
+		};
+
+		this.#onPointerCancel = () => {
+			document.removeEventListener("pointerup", this.#onPointerUp);
+			document.removeEventListener("pointercancel", this.#onPointerCancel);
+		};
+
+		this.#onClickCapture = (e) => {
+			if (this.#suppressClick) {
+				this.#suppressClick = false;
+				e.preventDefault();
+				e.stopPropagation();
+			}
+		};
+
+		sc.addEventListener("dragstart", this.#onNativeDragStart);
+		sc.addEventListener("pointerdown", this.#onPointerDown);
+		sc.addEventListener("click", this.#onClickCapture, true);
+	}
+
+	/** Guarded against load failure and against destroy() racing the import. */
+	async #loadScrollendPolyfill() {
+		if ("onscrollend" in window) {
+			return;
+		}
+
+		const url = this.#opts.scrollendPolyfill;
+
+		if (!url) {
+			this.#scrollFallback = true;
+			return;
+		}
+
+		try {
+			await import(url);
+
+			if (this.#destroyed) {
+				return;
+			}
+
+			// The polyfill only wraps scrollend listeners added AFTER it loads: the one added in the
+			// constructor was registered natively and would never fire. Re-register it (the browser
+			// de-duplicates the native registration, the polyfill adds its scroll-based wrapper).
+			this.#scrollingContainer.addEventListener("scrollend", this.#onScrollEnd, {
+				passive: true,
+			});
+
+			this.#scrollingContainer.classList.add(
+				this.#opts.classes.scrollendPolyfilled,
+			);
+		} catch (err) {
+			console.warn(
+				"VanillaSlider: scrollend polyfill failed to load, using timer fallback.",
+				err,
+			);
+
+			if (!this.#destroyed) {
+				this.#scrollFallback = true;
+			}
+		}
+	}
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>VanillaSlider demos</title>
+		<meta name="description" content="Demos of VanillaSlider, a dependency-free ES module carousel built on native CSS scroll-snap.">
+		<link rel="stylesheet" href="demo.css">
+	</head>
+	<body>
+		<main class="page">
+			<nav class="site-nav" aria-label="Demos">
+				<a href="./" aria-current="page">All demos</a>
+				<a href="horizontal.html">Horizontal</a>
+				<a href="vertical.html">Vertical</a>
+				<a href="https://github.com/gpizzimenti/vanilla-slider">GitHub repository</a>
+			</nav>
+
+			<h1>VanillaSlider demos</h1>
+			<p class="lead">A vanilla JS ES module carousel on native CSS scroll-snap: IntersectionObserver visibility,
+			MutationObserver auto-refresh, Pointer Events swipe, reduced-motion support, APG ARIA.</p>
+
+			<div class="cards">
+				<a class="panel" href="horizontal.html">
+					<strong>Horizontal</strong>
+					Scrolls on the x axis. Slides adapt to the frame width: 1 slide, 2 slides, or sized by image aspect ratio.
+				</a>
+				<a class="panel" href="vertical.html">
+					<strong>Vertical</strong>
+					Scrolls on the y axis (<code>orientation: "vertical"</code>). Slides adapt to the frame height.
+				</a>
+			</div>
+
+			<p class="hint">Both demos use CSS container queries on a resizable frame, an event log for
+			<code>show</code> / <code>hide</code>, and buttons to add or remove slides at runtime.
+			Placeholder photos from <a href="https://picsum.photos/">Lorem Picsum</a>.</p>
+		</main>
+	</body>
+</html>

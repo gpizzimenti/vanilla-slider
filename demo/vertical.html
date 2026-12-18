@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>VanillaSlider: vertical demo</title>
+		<meta name="description" content="VanillaSlider vertical demo: a scroll-snap carousel whose slides respond to their container size.">
+		<link rel="stylesheet" href="demo.css">
+	</head>
+	<body>
+		<main class="page" id="demo">
+			<nav class="site-nav" aria-label="Demos">
+				<a href="./">All demos</a>
+				<a href="horizontal.html">Horizontal</a>
+				<a href="vertical.html" aria-current="page">Vertical</a>
+				<a href="https://github.com/gpizzimenti/vanilla-slider">GitHub repository</a>
+			</nav>
+
+			<h1>VanillaSlider: vertical demo</h1>
+			<p class="lead">The slider scrolls on the y axis. Slides respond to the <strong>height</strong> of the frame: under 400px one slide fills it, from 400px to 800px two slides share it, above 800px every slide is as tall as its image's aspect ratio requires (plus the caption) and as wide as the frame.</p>
+
+			<div class="toolbar">
+				<button class="btn" type="button" data-preset data-width="" data-height="340px">Small</button>
+				<button class="btn" type="button" data-preset data-width="" data-height="600px">Medium</button>
+				<button class="btn" type="button" data-preset data-width="" data-height="900px">Large</button>
+				<span class="spacer"></span>
+				<button class="btn" type="button" data-add>Add slide</button>
+				<button class="btn" type="button" data-remove>Remove last</button>
+				<output class="readout" data-readout aria-label="Frame size"></output>
+			</div>
+
+			<div class="demo-grid demo-grid--vertical">
+				<div class="vs-frame vs-frame--vertical">
+					<button class="vs-btn btn-prev" type="button" aria-label="Previous slide" aria-controls="slider"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6"/></svg></button>
+					<button class="vs-btn btn-next" type="button" aria-label="Next slide" aria-controls="slider"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+					<span class="vs-badge" aria-hidden="true"></span>
+
+					<div class="vs vs--vertical" id="slider" tabindex="0">
+						<ul class="vs__track">
+						<li class="slide" style="--ar: 800 / 600">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-1/800/600" width="800" height="600" loading="lazy" alt="Placeholder photo 1 (800 × 600)">
+								<figcaption>1. Lorem ipsum dolor sit amet, consectetur adipiscing elit.</figcaption>
+							</figure>
+						</li>
+						<li class="slide" style="--ar: 960 / 540">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-2/960/540" width="960" height="540" loading="lazy" alt="Placeholder photo 2 (960 × 540)">
+								<figcaption>2. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam.</figcaption>
+							</figure>
+						</li>
+						<li class="slide" style="--ar: 600 / 800">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-3/600/800" width="600" height="800" loading="lazy" alt="Placeholder photo 3 (600 × 800)">
+								<figcaption>3. Quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</figcaption>
+							</figure>
+						</li>
+						<li class="slide" style="--ar: 1000 / 500">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-4/1000/500" width="1000" height="500" loading="lazy" alt="Placeholder photo 4 (1000 × 500)">
+								<figcaption>4. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</figcaption>
+							</figure>
+						</li>
+						<li class="slide" style="--ar: 700 / 700">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-5/700/700" width="700" height="700" loading="lazy" alt="Placeholder photo 5 (700 × 700)">
+								<figcaption>5. Excepteur sint occaecat cupidatat non proident.</figcaption>
+							</figure>
+						</li>
+						<li class="slide" style="--ar: 900 / 600">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-6/900/600" width="900" height="600" loading="lazy" alt="Placeholder photo 6 (900 × 600)">
+								<figcaption>6. Sunt in culpa qui officia deserunt mollit anim id est laborum, sed ut perspiciatis unde omnis iste natus error.</figcaption>
+							</figure>
+						</li>
+						<li class="slide" style="--ar: 640 / 800">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-7/640/800" width="640" height="800" loading="lazy" alt="Placeholder photo 7 (640 × 800)">
+								<figcaption>7. Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit.</figcaption>
+							</figure>
+						</li>
+						<li class="slide" style="--ar: 800 / 450">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-8/800/450" width="800" height="450" loading="lazy" alt="Placeholder photo 8 (800 × 450)">
+								<figcaption>8. Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit.</figcaption>
+							</figure>
+						</li>
+						<li class="slide" style="--ar: 600 / 900">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-9/600/900" width="600" height="900" loading="lazy" alt="Placeholder photo 9 (600 × 900)">
+								<figcaption>9. Ut labore et dolore magnam aliquam quaerat voluptatem.</figcaption>
+							</figure>
+						</li>
+						<li class="slide" style="--ar: 750 / 500">
+							<figure>
+								<img src="https://picsum.photos/seed/vs-v-10/750/500" width="750" height="500" loading="lazy" alt="Placeholder photo 10 (750 × 500)">
+								<figcaption>10. At vero eos et accusamus et iusto odio dignissimos ducimus qui blanditiis praesentium.</figcaption>
+							</figure>
+						</li>
+						</ul>
+					</div>
+				</div>
+
+				<section class="panel" aria-labelledby="log-title">
+					<h2 id="log-title">Events (newest first)</h2>
+					<ol class="log" data-log></ol>
+				</section>
+			</div>
+
+			<p class="hint">Drag the bottom-right corner of the frame, or use the presets. “Large” makes the frame 900px tall, so the page will scroll. Dimmed slides are below <code>visibleRatio</code> (no <code>is-visible</code> class).
+			The instance is available in the browser console as <code>slider</code>.</p>
+		</main>
+
+		<script type="module">
+			import { VanillaSlider } from "../src/vanilla-slider/vanilla-slider.min.js";
+			import { initDemo } from "./demo.js";
+
+			const slider = new VanillaSlider(document.getElementById("slider"), {
+				orientation: "vertical",
+				ariaLabel: "Vertical demo photos",
+			});
+
+			initDemo(document.getElementById("demo"), slider, "vs-v");
+		</script>
+	</body>
+</html>
