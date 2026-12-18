@@ -1,7 +1,7 @@
 # vanilla-slider
 ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver visibility, MutationObserver auto-refresh, Pointer Events swipe, reduced-motion support, APG ARIA.
 
-`VanillaSlider` turns a scrollable list of slides into a carousel without taking over the scrolling: the browser does the scrolling and the snapping (CSS `scroll-snap`), the library adds what CSS cannot do on its own.
+`VanillaSlider` turns a scrollable list of slides into a carousel without taking over the scrolling: the browser does the scrolling (and the snapping, if you use CSS `scroll-snap`), the library adds what CSS cannot do on its own. It works with or without scroll-snap: buttons and swipe always align slides exactly, snapping only affects free scrolling with fingers, trackpad or wheel.
 
 - **Horizontal or vertical**: one option (`orientation`), fixed per instance.
 - **Prev / next buttons**, enabled and disabled automatically at the start and end of the list.
@@ -42,7 +42,7 @@ ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver v
 new VanillaSlider(container, options);
 ```
 
-`container` is the scrolling element (the one with `overflow: auto` and `scroll-snap-type`). It must contain at least one element with the slide class, otherwise the constructor throws.
+`container` is the scrolling element (the one with `overflow: auto`). It must contain at least one element with the slide class, otherwise the constructor throws.
 
 All options are optional. Defaults are exported as `VANILLA_SLIDER_DEFAULTS`. Unknown keys produce a `console.warn` and are ignored; invalid values fall back to the default.
 
@@ -138,13 +138,13 @@ The buttons are optional. `tabindex="0"` makes the scrolling region reachable wi
 
 ### Minimal CSS
 
-The library does not ship CSS: the layout is yours. This is the minimum for snapping and sizing.
+The library does not ship CSS: the layout is yours. This is the minimum for scrolling and sizing; the `scroll-snap-*` lines are optional.
 
 ```css
 .slider {
 	overflow-x: auto;
 	overflow-y: hidden;
-	scroll-snap-type: x mandatory;
+	scroll-snap-type: x proximity; /* optional */
 	overscroll-behavior-x: contain;
 }
 
@@ -158,7 +158,7 @@ The library does not ship CSS: the layout is yours. This is the minimum for snap
 
 .slide {
 	flex: 0 0 80%; /* any size: the library adapts to it */
-	scroll-snap-align: start;
+	scroll-snap-align: start; /* optional, with scroll-snap-type */
 }
 
 .btn-prev:disabled,
@@ -174,7 +174,7 @@ For a vertical slider the container needs a height:
 	height: 32rem;
 	overflow-x: hidden;
 	overflow-y: auto;
-	scroll-snap-type: y mandatory;
+	scroll-snap-type: y proximity; /* optional */
 }
 
 .slider--vertical .slider-track {
@@ -182,6 +182,8 @@ For a vertical slider the container needs a height:
 	height: 100%;
 }
 ```
+
+Both `proximity` and `mandatory` work with the buttons and the mouse swipe, which always align slides exactly. For free scrolling, `proximity` is usually the better fit with slides of different sizes: `mandatory` always forces a snap, so an oversized or oddly sized slide can never be left partially in view.
 
 The [demo stylesheet](demo/demo.css) shows a complete responsive setup: container queries for 1, 2 or aspect-ratio-sized slides, and edge fades driven by the scroll progress variables.
 
@@ -319,7 +321,7 @@ The `disabled` attribute on the prev/next buttons is toggled by the slider.
 - **Buttons lookup**: inside the container first (by class), then inside its parent element, then by id in the whole document as a last resort. With several sliders on a page, keep each pair of buttons next to its own container.
 - **Buttons** are ignored while the container is scrolling, so repeated clicks do not stack.
 - **Mouse swipe**: a horizontal (or vertical) drag of at least 50px completed within 500ms moves by as many slides as are currently visible. Native image and link dragging is disabled inside the container for this to work.
-- **Scrolling** uses `scrollTo()` on the container only, so the page never jumps. During a programmatic scroll the target slide gets a temporary inline `scroll-snap-align`, removed when the scroll ends.
+- **Scrolling** uses `scrollTo()` on the container only, so the page never jumps. With CSS scroll-snap, snapping is suspended on the container (inline `scroll-snap-type: none`) for the duration of a button, swipe or focus scroll, and restored when it ends; your own inline `scroll-snap-type`, if any, is preserved. The target slide keeps an inline `scroll-snap-align` matching how it was aligned (`start` going back, `end` going forward), so the browser does not re-snap it away, not even on resize. That inline value is replaced at the next navigation and removed by `destroy()`.
 - **Reduced motion**: with `prefers-reduced-motion: reduce` scrolling is instant. If your CSS sets `scroll-behavior: smooth` on the container, reset it in the same media query.
 - **`scrollend`**: browsers without the native event get the polyfill (see `scrollendPolyfill`); if it fails to load, or the option is `null`, a 150ms debounce on `scroll` takes its place.
 - **One instance per container**: creating a new one destroys the previous one with a warning.
