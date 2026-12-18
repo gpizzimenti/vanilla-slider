@@ -359,7 +359,7 @@ demo/               index.html, horizontal.html, vertical.html, demo.css, demo.j
 
 ## Using it without domUtils
 
-`vanilla-slider.js` uses only two functions from `src/domUtils`: `getSiblings` and `isScrollable`. If you prefer a single self-contained file, you can inline them with a bundler or copy them by hand.
+`vanilla-slider.js` uses only two functions from [src/domUtils](https://github.com/gpizzimenti/js-utils): `getSiblings` and `isScrollable`. If you prefer a single self-contained file, you can inline them with a bundler or copy them by hand.
 
 ### With a bundler
 
@@ -413,7 +413,7 @@ esbuild copies in only the two functions the slider uses and drops the rest of `
 
 3. Optionally minify it, for example with `npx terser vanilla-slider.js --module -c -m -o vanilla-slider.min.js`.
 
-A hand-made copy does not follow updates to `domUtils`: repeat the steps when you update the library.
+A hand-made copy does not follow updates to [domUtils](https://github.com/gpizzimenti/js-utils): repeat the steps when you update the library.
 
 ### The scrollend polyfill
 
