@@ -34,6 +34,7 @@ ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver v
 - [Accessibility](#accessibility)
 - [Browser support](#browser-support)
 - [Project structure](#project-structure)
+- [Using it without domUtils](#using-it-without-domutils)
 - [License](#license)
 
 ## Configuration
@@ -355,6 +356,74 @@ src/
   polyfills/        scrollend.polyfill.js, .min.js             loaded on demand
 demo/               index.html, horizontal.html, vertical.html, demo.css, demo.js
 ```
+
+## Using it without domUtils
+
+`vanilla-slider.js` uses only two functions from `src/domUtils`: `getSiblings` and `isScrollable`. If you prefer a single self-contained file, you can inline them with a bundler or copy them by hand.
+
+### With a bundler
+
+```sh
+npx esbuild src/vanilla-slider/vanilla-slider.js --bundle --format=esm --minify --outfile=vanilla-slider.standalone.min.js
+```
+
+esbuild copies in only the two functions the slider uses and drops the rest of `domUtils`. The result is one ES module of about 11.5 KB with the same exports. Rollup and Vite in library mode give the same result.
+
+### By hand
+
+1. In `src/vanilla-slider/vanilla-slider.js`, delete the first line:
+
+   ```js
+   import { getSiblings, isScrollable } from "../domUtils/domUtils.min.js";
+   ```
+
+2. Paste this in its place. It is the code from `src/domUtils/domUtils.js`, reduced to what the slider reads:
+
+   ```js
+   /** Siblings of `el`, nearest first, optionally only those matching `selector`, at most `nr`. */
+   function getSiblings(el, isNext, nr = Number.POSITIVE_INFINITY, selector) {
+   	const siblings = [];
+   	let current = isNext ? el.nextElementSibling : el.previousElementSibling;
+
+   	while (current && siblings.length < nr) {
+   		if (!selector || current.matches(selector)) {
+   			siblings.push(current);
+   		}
+   		current = isNext ? current.nextElementSibling : current.previousElementSibling;
+   	}
+
+   	return siblings;
+   }
+
+   /** Whether `element` can still scroll in each direction (1px tolerance for fractional offsets). */
+   function isScrollable(element) {
+   	const { scrollLeft, scrollTop, scrollWidth, scrollHeight, clientWidth, clientHeight } = element;
+   	const TOLERANCE = 1;
+
+   	return {
+   		left: scrollLeft > TOLERANCE,
+   		right: scrollLeft < scrollWidth - clientWidth - TOLERANCE,
+   		up: scrollTop > TOLERANCE,
+   		down: scrollTop < scrollHeight - clientHeight - TOLERANCE,
+   	};
+   }
+   ```
+
+   The full `isScrollable` in `domUtils` also returns `horizontal`, `vertical` and `both`; the slider does not use them.
+
+3. Optionally minify it, for example with `npx terser vanilla-slider.js --module -c -m -o vanilla-slider.min.js`.
+
+A hand-made copy does not follow updates to `domUtils`: repeat the steps when you update the library.
+
+### The scrollend polyfill
+
+Either way the polyfill stays a separate file, loaded only in browsers without native `scrollend`. Its default URL is `../polyfills/scrollend.polyfill.min.js` relative to the slider file, so you have three choices:
+
+- keep a `polyfills/` folder next to the folder that contains the slider file;
+- point `scrollendPolyfill` to another URL, for example jsDelivr: `https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@main/src/polyfills/scrollend.polyfill.min.js`;
+- set `scrollendPolyfill: null` to use the built-in timer fallback and ship no extra file at all.
+
+If the file cannot be loaded, the slider logs a warning and uses the timer fallback.
 
 ## License
 
