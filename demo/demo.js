@@ -59,6 +59,9 @@ export function initDemo(root, slider, prefix) {
 		readout.textContent = `${Math.round(width)} × ${Math.round(height)} px`;
 	}).observe(frame);
 
+	// Edge resize handles: right edge = width, bottom edge = height (the corner is native CSS resize).
+	initResizeHandles(frame);
+
 	// Size presets.
 	for (const btn of root.querySelectorAll("[data-preset]")) {
 		btn.addEventListener("click", () => {
@@ -68,16 +71,22 @@ export function initDemo(root, slider, prefix) {
 	}
 
 	// Event log: show / hide bubble from the slides to the container.
-	const addLog = (e) => {
+	const logLine = (type, text) => {
 		const li = document.createElement("li");
-		const label =
-			e.target.getAttribute("aria-label") ??
-			`slide ${[...track.children].indexOf(e.target) + 1}`;
-		li.innerHTML = `<span class="ev-${e.type}">${e.type}</span> · ${label}`;
+		const tag = document.createElement("span");
+		tag.className = `ev-${type}`;
+		tag.textContent = type;
+		li.append(tag, ` · ${text}`);
 		log.prepend(li);
 		while (log.children.length > 8) {
 			log.lastElementChild.remove();
 		}
+	};
+	const addLog = (e) => {
+		const label =
+			e.target.getAttribute("aria-label") ??
+			`slide ${[...track.children].indexOf(e.target) + 1}`;
+		logLine(e.type, label);
 	};
 	frame.addEventListener("show", addLog);
 	frame.addEventListener("hide", addLog);
@@ -92,4 +101,145 @@ export function initDemo(root, slider, prefix) {
 			slides[slides.length - 1].remove();
 		}
 	});
+
+	// Auto-add ("infinite" list): when the last slide becomes visible, append N more.
+	// Driven only by the slider's `show` event; the new slides are picked up by its
+	// MutationObserver, which re-enables the next button.
+	const autoAdd = root.querySelector("[data-auto-add]");
+	const autoCount = root.querySelector("[data-auto-count]");
+	const MAX_SLIDES = 200; // safety cap for the demo
+
+	if (!autoAdd) {
+		return;
+	}
+
+	const lastSlide = () => {
+		const slides = track.querySelectorAll(".slide");
+		return slides[slides.length - 1];
+	};
+
+	const fill = () => {
+		const total = track.querySelectorAll(".slide").length;
+
+		if (total >= MAX_SLIDES) {
+			autoAdd.checked = false;
+			logLine("auto", `stopped at ${MAX_SLIDES} slides`);
+			return;
+		}
+
+		const requested = Math.min(20, Math.max(1, Number.parseInt(autoCount?.value, 10) || 5));
+		const count = Math.min(requested, MAX_SLIDES - total);
+		const fragment = document.createDocumentFragment();
+
+		for (let i = 0; i < count; i++) {
+			fragment.append(createSlide(prefix));
+		}
+
+		track.append(fragment);
+		logLine("auto", `+${count} slides (${total + count} total)`);
+	};
+
+	frame.addEventListener("show", (e) => {
+		if (autoAdd.checked && e.target === lastSlide()) {
+			fill();
+		}
+	});
+
+	// Checking the box while the last slide is already in view adds right away.
+	autoAdd.addEventListener("change", () => {
+		if (autoAdd.checked && lastSlide()?.classList.contains("is-visible")) {
+			fill();
+		}
+	});
+}
+
+/** Pointer and keyboard resizing of the frame from its right and bottom edges. */
+function initResizeHandles(frame) {
+	const MIN = 200; // same as the CSS min-width / min-height
+	const MAX_HEIGHT = 2000;
+	const STEP = 20; // px per arrow key, 100 with Shift
+
+	// The widest the frame may be: CSS max-width is 100% of its containing block.
+	const maxWidth = () => {
+		const previous = frame.style.width;
+		frame.style.width = "100%";
+		const width = frame.getBoundingClientRect().width;
+		frame.style.width = previous;
+		return width;
+	};
+
+	const clamp = (value, max) => Math.round(Math.min(max, Math.max(MIN, value)));
+
+	const update = (handle) => {
+		const rect = frame.getBoundingClientRect();
+		const isX = handle.dataset.resize === "x";
+		handle.setAttribute("aria-valuenow", Math.round(isX ? rect.width : rect.height));
+		handle.setAttribute("aria-valuemin", MIN);
+		handle.setAttribute("aria-valuemax", Math.round(isX ? maxWidth() : MAX_HEIGHT));
+	};
+
+	for (const handle of frame.querySelectorAll("[data-resize]")) {
+		const isX = handle.dataset.resize === "x";
+		let start = 0;
+		let startSize = 0;
+		let max = 0;
+
+		handle.addEventListener("pointerdown", (e) => {
+			if (e.button !== 0) {
+				return;
+			}
+			e.preventDefault();
+			const rect = frame.getBoundingClientRect();
+			start = isX ? e.clientX : e.clientY;
+			startSize = isX ? rect.width : rect.height;
+			max = isX ? maxWidth() : MAX_HEIGHT;
+			handle.setPointerCapture(e.pointerId);
+			handle.classList.add("is-dragging");
+			document.body.classList.add("is-resizing");
+		});
+
+		handle.addEventListener("pointermove", (e) => {
+			if (!handle.hasPointerCapture(e.pointerId)) {
+				return;
+			}
+			const delta = (isX ? e.clientX : e.clientY) - start;
+			frame.style[isX ? "width" : "height"] = `${clamp(startSize + delta, max)}px`;
+		});
+
+		const end = (e) => {
+			if (handle.hasPointerCapture(e.pointerId)) {
+				handle.releasePointerCapture(e.pointerId);
+			}
+			handle.classList.remove("is-dragging");
+			document.body.classList.remove("is-resizing");
+			update(handle);
+		};
+		handle.addEventListener("pointerup", end);
+		handle.addEventListener("pointercancel", end);
+
+		handle.addEventListener("keydown", (e) => {
+			const grow = isX ? "ArrowRight" : "ArrowDown";
+			const shrink = isX ? "ArrowLeft" : "ArrowUp";
+			if (e.key !== grow && e.key !== shrink) {
+				return;
+			}
+			e.preventDefault();
+			const rect = frame.getBoundingClientRect();
+			const step = (e.shiftKey ? 100 : STEP) * (e.key === grow ? 1 : -1);
+			const size = (isX ? rect.width : rect.height) + step;
+			frame.style[isX ? "width" : "height"] = `${clamp(size, isX ? maxWidth() : MAX_HEIGHT)}px`;
+			update(handle);
+		});
+
+		update(handle);
+	}
+
+	// Keep aria-valuenow in step with presets, the native corner resizer and window resizes.
+	new ResizeObserver(() => {
+		for (const handle of frame.querySelectorAll("[data-resize]")) {
+			if (!handle.classList.contains("is-dragging")) {
+				update(handle);
+			}
+		}
+	}).observe(frame);
 }

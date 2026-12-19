@@ -273,7 +273,7 @@ Both demos use CSS container queries on the frame around the slider:
 | 400px to 800px | two slides share it, 50% each |
 | over 800px | each slide is sized by its image's aspect ratio along the axis |
 
-On the other axis slides always take 100%. Each demo has size presets, an event log, and buttons to add or remove slides at runtime. Placeholder photos come from [Lorem Picsum](https://picsum.photos/).
+On the other axis slides always take 100%. Each demo has size presets, an event log, buttons to add or remove slides at runtime, and an *Auto-add* checkbox that appends N slides whenever the last one comes into view (an infinite list built only on the `show` event). Placeholder photos come from [Lorem Picsum](https://picsum.photos/).
 
 To run the demos locally, serve the repository root over HTTP (ES modules do not load from `file://`), for example with `npx serve .` or `python -m http.server`, and open `/demo/`.
 

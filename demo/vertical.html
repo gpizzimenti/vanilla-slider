@@ -26,6 +26,11 @@
 				<span class="spacer"></span>
 				<button class="btn" type="button" data-add>Add slide</button>
 				<button class="btn" type="button" data-remove>Remove last</button>
+				<span class="auto-add">
+					<label><input type="checkbox" data-auto-add> Auto-add</label>
+					<input type="number" data-auto-count value="5" min="1" max="20" aria-label="Slides added each time">
+					<span>slides at the end</span>
+				</span>
 				<output class="readout" data-readout aria-label="Frame size"></output>
 			</div>
 
@@ -34,6 +39,8 @@
 					<button class="vs-btn btn-prev" type="button" aria-label="Previous slide" aria-controls="slider"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6"/></svg></button>
 					<button class="vs-btn btn-next" type="button" aria-label="Next slide" aria-controls="slider"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
 					<span class="vs-badge" aria-hidden="true"></span>
+					<div class="vs-resize vs-resize--x" role="separator" aria-orientation="vertical" aria-label="Resize width" tabindex="0" data-resize="x"></div>
+					<div class="vs-resize vs-resize--y" role="separator" aria-orientation="horizontal" aria-label="Resize height" tabindex="0" data-resize="y"></div>
 
 					<div class="vs vs--vertical" id="slider" tabindex="0">
 						<ul class="vs__track">
@@ -107,7 +114,7 @@
 				</section>
 			</div>
 
-			<p class="hint"><b>Drag the bottom-right corner of the frame, or use the presets.</b> “Large” makes the frame 900px tall, so the page will scroll. Dimmed slides are below <code>visibleRatio</code> (no <code>is-visible</code> class).
+			<p class="hint"><b>Drag the right edge, the bottom edge or the bottom-right corner of the frame, or use the presets.</b> The edge handles also respond to the arrow keys. “Large” makes the frame 900px tall, so the page will scroll. Dimmed slides are below <code>visibleRatio</code> (no <code>is-visible</code> class).
 			The instance is available in the browser console as <code>slider</code>.</p>
 		</main>
 
