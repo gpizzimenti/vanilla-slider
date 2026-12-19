@@ -1,10 +1,6 @@
 # vanilla-slider
 ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver visibility, MutationObserver auto-refresh, Pointer Events swipe, reduced-motion support, APG ARIA.
 
-Version: 0.1.0, returned as `vanillasliderVersion` by the container's `dataset` once a slider is initialized (`data-vanillaslider-version` attribute), and as `VanillaSlider.version` (see [Versioning](#versioning)).
-
-Live demo: https://gpizzimenti.github.io/vanilla-slider/demo/ — see [Demos](#demos).
-
 `VanillaSlider` turns a scrollable list of slides into a carousel without taking over the scrolling: the browser does the scrolling (and the snapping, if you use CSS `scroll-snap`), the library adds what CSS cannot do on its own. It works with or without scroll-snap: buttons and swipe always align slides exactly, snapping only affects free scrolling with fingers, trackpad or wheel.
 
 - **Horizontal or vertical**: one option (`orientation`), fixed per instance.
@@ -16,6 +12,11 @@ Live demo: https://gpizzimenti.github.io/vanilla-slider/demo/ — see [Demos](#d
 - **Accessibility**: WAI-ARIA APG carousel roles and labels, `aria-hidden` on slides out of view, keyboard focus moving into a hidden slide scrolls it into view, `prefers-reduced-motion` respected. Everything ARIA can be turned off.
 - **Configurable identifiers**: every class name, CSS variable, id and custom event name can be renamed.
 - **No build step, no runtime dependencies**: plain ES modules, about 15 KB minified including the helper module. A `scrollend` polyfill is loaded on demand only where the browser lacks the event.
+
+Version: 0.1.0, returned as `vanillasliderVersion` by the container's `dataset` once a slider is initialized (`data-vanillaslider-version` attribute), and as `VanillaSlider.version` (see [Versioning](#versioning)).
+
+Live demo: https://gpizzimenti.github.io/vanilla-slider/demo/ — see [Demos](#demos).
+
 
 ## Contents
 
