@@ -26,6 +26,7 @@ ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver v
   - [Listening to events](#listening-to-events)
   - [Renaming classes and variables](#renaming-classes-and-variables)
   - [Adding slides at runtime](#adding-slides-at-runtime)
+  - [Going to a given slide](#going-to-a-given-slide)
   - [Cleaning up](#cleaning-up)
 - [Demos](#demos)
 - [Public API](#public-api)
@@ -249,6 +250,20 @@ container.querySelector(".slider-track").append(li);
 
 Call `slider.refresh()` yourself only if you change something the observer cannot see, such as the slide class of an existing element.
 
+### Going to a given slide
+
+```js
+slider.goToSlide(0);                    // first slide
+slider.goToSlide(4);                    // fifth slide, aligned to the start edge
+slider.goToSlide(-1);                   // last slide
+slider.goToSlide(4, { align: "end" });  // fifth slide, aligned to the end edge
+
+const slide = document.querySelector("#gallery .slide.featured");
+slider.goToSlide(slide);                // by element
+```
+
+The index is 0-based and counts only the slides. It returns the target slide, or `null` (and does not scroll) when there is no such slide.
+
 ### Cleaning up
 
 ```js
@@ -285,6 +300,7 @@ Exports: `VanillaSlider` (class) and `VANILLA_SLIDER_DEFAULTS` (frozen object wi
 | --- | --- |
 | `goToNextSlide(skip = 1)` | Scrolls forward to the slide `skip` positions after the last visible one, aligned to the end edge. At the end of the list, scrolls to the end. |
 | `goToPrevSlide(skip = 1)` | Scrolls back to the slide `skip` positions before the first visible one, aligned to the start edge. At the start, scrolls to the start. |
+| `goToSlide(target, { align = "start" } = {})` | Scrolls to a slide given by 0-based index (negative counts from the end, `-1` is the last) or by element, aligned to the `start` or `end` edge. Near the ends of the list the scroll is clamped, so the slide may not reach that edge. Returns the slide, or `null` if there is no such slide. |
 | `checkScroller(checkCallback?, changeCallback?)` | Re-evaluates whether the container can scroll back or forward and updates classes, buttons and progress variables. Both callbacks receive `(canGoBack, canGoForward, container)`; `changeCallback` runs only when the state changed. |
 | `refresh()` | Re-scans the slides: visibility, ARIA labels, scroll state. Called automatically on DOM changes. |
 | `destroy()` | See [Cleaning up](#cleaning-up). |

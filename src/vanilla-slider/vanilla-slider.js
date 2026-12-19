@@ -470,6 +470,38 @@ export class VanillaSlider {
 	}
 
 	/**
+	 * Scroll to a given slide.
+	 *
+	 * @param {number|Element} target - 0-based index among the slides (negative counts from the
+	 *   end: -1 is the last slide), or the slide element itself.
+	 * @param {Object} [options]
+	 * @param {"start"|"end"} [options.align="start"] - edge of the container the slide is aligned
+	 *   to. Near the ends of the list the scroll is clamped, so the slide may not reach that edge.
+	 * @returns {Element|null} The target slide, or null if there is no such slide (nothing scrolls).
+	 */
+	goToSlide(target, { align = "start" } = {}) {
+		if (this.#destroyed) {
+			return null;
+		}
+
+		const slides = this.#scrollingContainer.querySelectorAll(this.#sel.slide);
+		let slide = null;
+
+		if (typeof target === "number" && Number.isInteger(target)) {
+			slide = slides[target < 0 ? slides.length + target : target] ?? null;
+		} else if (target instanceof Element && Array.prototype.includes.call(slides, target)) {
+			slide = target;
+		}
+
+		if (!slide) {
+			return null;
+		}
+
+		this.#scrollToSlide(slide, align === "end" ? "end" : "start");
+		return slide;
+	}
+
+	/**
 	 * Re-evaluate scroll state and update button/class state accordingly.
 	 *
 	 * @param {Function} [checkCallback]  - Called with (canGoBack, canGoForward, container):
