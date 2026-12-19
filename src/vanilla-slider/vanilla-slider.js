@@ -1,4 +1,8 @@
+/*! vanilla-slider v0.1.0 | MIT License | https://github.com/gpizzimenti/vanilla-slider */
 import { getSiblings, isScrollable } from "../domUtils/domUtils.min.js";
+
+/** Library version (SemVer). Written by scripts/set-version.mjs on `npm version`. */
+export const VERSION = "0.1.0";
 
 /*-----------------------------------------------------------------------------------------------*/
 
@@ -191,6 +195,16 @@ export class VanillaSlider {
 	/** One live instance per container: re-initializing replaces the previous one. */
 	static #instances = new WeakMap();
 
+	/** Library version, e.g. `VanillaSlider.version === "0.1.0"`. */
+	static get version() {
+		return VERSION;
+	}
+
+	/** Library version of this instance (same as the static one). */
+	get version() {
+		return VERSION;
+	}
+
 	// ── Private fields ───────────────────────────────────────────────────────────
 
 	#scrollingContainer;
@@ -288,6 +302,9 @@ export class VanillaSlider {
 		}
 
 		VanillaSlider.#instances.set(scrollingContainer, this);
+
+		// Version stamp, readable as container.dataset.vanillasliderVersion.
+		scrollingContainer.dataset.vanillasliderVersion = VERSION;
 
 		this.#setupContainerAria();
 		this.#setupSlidesAria();
@@ -629,6 +646,7 @@ export class VanillaSlider {
 
 		if (VanillaSlider.#instances.get(sc) === this) {
 			VanillaSlider.#instances.delete(sc);
+			delete sc.dataset.vanillasliderVersion;
 		}
 	}
 

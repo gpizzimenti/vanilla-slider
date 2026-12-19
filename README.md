@@ -1,6 +1,10 @@
 # vanilla-slider
 ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver visibility, MutationObserver auto-refresh, Pointer Events swipe, reduced-motion support, APG ARIA.
 
+Version: 0.1.0, returned as `vanillasliderVersion` by the container's `dataset` once a slider is initialized (`data-vanillaslider-version` attribute), and as `VanillaSlider.version` (see [Versioning](#versioning)).
+
+Live demo: https://gpizzimenti.github.io/vanilla-slider/demo/ — see [Demos](#demos).
+
 `VanillaSlider` turns a scrollable list of slides into a carousel without taking over the scrolling: the browser does the scrolling (and the snapping, if you use CSS `scroll-snap`), the library adds what CSS cannot do on its own. It works with or without scroll-snap: buttons and swipe always align slides exactly, snapping only affects free scrolling with fingers, trackpad or wheel.
 
 - **Horizontal or vertical**: one option (`orientation`), fixed per instance.
@@ -36,6 +40,7 @@ ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver v
 - [Browser support](#browser-support)
 - [Project structure](#project-structure)
 - [Using it without domUtils](#using-it-without-domutils)
+- [Versioning](#versioning)
 - [License](#license)
 
 ## Configuration
@@ -107,10 +112,10 @@ From a copy of the repository:
 import { VanillaSlider } from "./src/vanilla-slider/vanilla-slider.min.js";
 ```
 
-From jsDelivr, which serves GitHub repositories with the right MIME type and CORS headers (pin a tag or a commit instead of `main` for production):
+From jsDelivr, which serves GitHub repositories with the right MIME type and CORS headers. Pin a release: `@0.1.0` is fixed, `@0.1` follows the latest 0.1.x patch, `@main` follows every commit, breaking changes included:
 
 ```js
-import { VanillaSlider } from "https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@main/src/vanilla-slider/vanilla-slider.min.js";
+import { VanillaSlider } from "https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.1.0/src/vanilla-slider/vanilla-slider.min.js";
 ```
 
 The relative imports resolve against the module URL, so they are fetched from the same place.
@@ -371,6 +376,8 @@ src/
   domUtils/         domUtils.js, domUtils.min.js               helpers imported by the library
   polyfills/        scrollend.polyfill.js, .min.js             loaded on demand
 demo/               index.html, horizontal.html, vertical.html, demo.css, demo.js
+scripts/            build.mjs (minification), set-version.mjs (release)
+CHANGELOG.md        release notes
 ```
 
 ## Using it without domUtils
@@ -436,10 +443,40 @@ A hand-made copy does not follow updates to [domUtils](https://github.com/gpizzi
 Either way the polyfill stays a separate file, loaded only in browsers without native `scrollend`. Its default URL is `../polyfills/scrollend.polyfill.min.js` relative to the slider file, so you have three choices:
 
 - keep a `polyfills/` folder next to the folder that contains the slider file;
-- point `scrollendPolyfill` to another URL, for example jsDelivr: `https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@main/src/polyfills/scrollend.polyfill.min.js`;
+- point `scrollendPolyfill` to another URL, for example jsDelivr: `https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.1.0/src/polyfills/scrollend.polyfill.min.js`;
 - set `scrollendPolyfill: null` to use the built-in timer fallback and ship no extra file at all.
 
 If the file cannot be loaded, the slider logs a warning and uses the timer fallback.
+
+## Versioning
+
+The library follows [Semantic Versioning](https://semver.org/). Every release is a git tag (`v0.1.0`) with a [GitHub release](https://github.com/gpizzimenti/vanilla-slider/releases); changes are listed in the [changelog](CHANGELOG.md).
+
+While the version is `0.x` the API may still change: a minor release can contain breaking changes, always listed in the changelog. For this library a breaking change is anything that can break existing code or CSS: renaming or removing an option, method, export or event, changing a default class name, CSS variable or event name, or changing what an existing method does.
+
+The version can be read in four ways:
+
+```js
+import { VanillaSlider, VERSION } from "./src/vanilla-slider/vanilla-slider.min.js";
+
+VERSION;                                  // "0.1.0"
+VanillaSlider.version;                    // "0.1.0"
+slider.version;                           // "0.1.0"
+container.dataset.vanillasliderVersion;   // "0.1.0", set on init, removed by destroy()
+```
+
+The `data-vanillaslider-version` attribute also makes it visible in the browser's element inspector. The minified file starts with a `/*! vanilla-slider v0.1.0 … */` banner.
+
+### Releasing
+
+Requires Node.js. Once, after cloning: `npm install` (installs terser, used only for the build).
+
+1. Add the changes to the `## [Unreleased]` section of `CHANGELOG.md` and commit them.
+2. Run `npm version patch` (or `minor`, `major`, or an explicit `0.2.0`) on a clean working tree. It bumps `package.json`, writes the version into the source, the banner, this README and the changelog, rebuilds the `.min.js` files, commits and creates the `vX.Y.Z` tag.
+3. `git push --follow-tags`
+4. Create the GitHub release from the tag (Releases → Draft a new release) and paste the changelog section as its notes, or use the GitHub CLI: `gh release create vX.Y.Z --title vX.Y.Z --notes "…"`.
+
+To rebuild the minified files without releasing: `npm run build`.
 
 ## License
 

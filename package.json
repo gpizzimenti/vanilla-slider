@@ -1,0 +1,34 @@
+{
+	"name": "vanilla-slider",
+	"version": "0.1.0",
+	"private": true,
+	"description": "ES module carousel on native CSS scroll-snap/vanilla JS: IntersectionObserver visibility, MutationObserver auto-refresh, Pointer Events swipe, reduced-motion support, APG ARIA.",
+	"type": "module",
+	"license": "MIT",
+	"author": "Giuseppe Pizzimenti",
+	"homepage": "https://gpizzimenti.github.io/vanilla-slider/demo/",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/gpizzimenti/vanilla-slider.git"
+	},
+	"bugs": {
+		"url": "https://github.com/gpizzimenti/vanilla-slider/issues"
+	},
+	"keywords": [
+		"carousel",
+		"slider",
+		"scroll-snap",
+		"vanilla-js",
+		"es-module",
+		"accessibility",
+		"aria"
+	],
+	"scripts": {
+		"build": "node scripts/build.mjs",
+		"version": "node scripts/set-version.mjs && npm run build && git add src README.md CHANGELOG.md",
+		"postversion": "node -e \"console.log('Tagged. Now run: git push --follow-tags')\""
+	},
+	"devDependencies": {
+		"terser": "^5.36.0"
+	}
+}

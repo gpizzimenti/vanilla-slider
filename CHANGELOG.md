@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). While the version is `0.x`, a minor release may contain breaking changes; they are always listed under **Changed** or **Removed**.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-19
+
+First tagged release.
+
+### Added
+
+- `VanillaSlider` class: carousel on a native scroll container, horizontal or vertical (`orientation`).
+- Prev / next buttons, found by class inside the container, then in its parent, then by id; enabled and disabled automatically.
+- Visibility tracking with an own `IntersectionObserver`: `is-visible` class and `show` / `hide` events, fired only on transitions; `visibleRatio` option (default 0.8), measured against `min(slide size, container size)`.
+- Automatic refresh through a `MutationObserver` when slides are added, removed or moved; public `refresh()`.
+- Mouse swipe with Pointer Events (mouse only), suppressing the click that ends a swipe.
+- Public methods `goToPrevSlide(skip)`, `goToNextSlide(skip)`, `goToSlide(target, { align })`, `checkScroller(checkCallback, changeCallback)`, `destroy()`.
+- Version: `VERSION` export, `VanillaSlider.version`, `slider.version`, and the `data-vanillaslider-version` attribute on the container.
+- Scroll progress CSS custom properties (`--scrollshadow-opacity-top` / `--scrollshadow-opacity-bottom`).
+- WAI-ARIA APG carousel semantics (`applyAria`, `ariaLabel`, `slideLabel`), `aria-hidden` on slides out of view, keyboard focus scrolling a hidden slide into view.
+- `prefers-reduced-motion` support.
+- Configurable ids, class names, CSS variables and event names; `VANILLA_SLIDER_DEFAULTS` export.
+- On-demand `scrollend` polyfill (`scrollendPolyfill` option, `null` for a timer fallback).
+- Works with or without CSS scroll-snap: snapping is suspended during programmatic scrolls so the browser never re-snaps the target away.
+- One instance per container: a new instance replaces the previous one.
+- Demos (horizontal and vertical) with container-query layouts, resizable frame, event log, add / remove / auto-add slides.
+
+[Unreleased]: https://github.com/gpizzimenti/vanilla-slider/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/gpizzimenti/vanilla-slider/releases/tag/v0.1.0

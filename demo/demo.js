@@ -53,6 +53,15 @@ export function initDemo(root, slider, prefix) {
 
 	window.slider = slider;
 
+	// Library version, from the instance getter.
+	const nav = document.querySelector(".site-nav");
+	if (nav && !nav.querySelector(".version")) {
+		const version = document.createElement("span");
+		version.className = "version";
+		version.textContent = `v${slider.version}`;
+		nav.append(version);
+	}
+
 	// Container size readout (content box = what the container queries measure).
 	new ResizeObserver(([entry]) => {
 		const { width, height } = entry.contentRect;
