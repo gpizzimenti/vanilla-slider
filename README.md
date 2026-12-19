@@ -43,6 +43,7 @@ Live demo: https://gpizzimenti.github.io/vanilla-slider/demo/ — see [Demos](#d
 - [Using it without domUtils](#using-it-without-domutils)
 - [Versioning](#versioning)
 - [License](#license)
+- [Credits & Acknowledgments](#credits--acknowledgments)
 
 ## Configuration
 
@@ -482,3 +483,7 @@ To rebuild the minified files without releasing: `npm run build`.
 ## License
 
 [MIT](LICENSE) © 2026 Giuseppe Pizzimenti
+
+## Credits & Acknowledgments
+
+Code and documentation built with the assistance of [Claude](https://claude.ai) (Anthropic, Claude Opus 5.5, via the Claude app and Claude Code).
