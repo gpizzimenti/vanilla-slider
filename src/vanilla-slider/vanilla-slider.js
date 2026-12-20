@@ -1,8 +1,8 @@
-/*! vanilla-slider v0.3.0 | MIT License | https://github.com/gpizzimenti/vanilla-slider */
+/*! vanilla-slider v0.4.0 | MIT License | https://github.com/gpizzimenti/vanilla-slider */
 import { getSiblings, isScrollable } from "../domUtils/domUtils.min.js";
 
 /** Library version (SemVer). Written by scripts/set-version.mjs on `npm version`. */
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 
 /*-----------------------------------------------------------------------------------------------*/
 

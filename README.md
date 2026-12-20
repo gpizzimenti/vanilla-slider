@@ -13,7 +13,7 @@ ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver v
 - **Configurable identifiers**: every class name, CSS variable, id and custom event name can be renamed.
 - **No build step, no runtime dependencies**: plain ES modules, about 15 KB minified including the helper module. A `scrollend` polyfill is loaded on demand only where the browser lacks the event.
 
-Version: 0.3.0, returned as `vanillasliderVersion` by the container's `dataset` once a slider is initialized (`data-vanillaslider-version` attribute), and as `VanillaSlider.version` (see [Versioning](#versioning)).
+Version: 0.4.0, returned as `vanillasliderVersion` by the container's `dataset` once a slider is initialized (`data-vanillaslider-version` attribute), and as `VanillaSlider.version` (see [Versioning](#versioning)).
 
 Live demo: https://gpizzimenti.github.io/vanilla-slider/demo/ — see [Demos](#demos).
 
@@ -122,7 +122,7 @@ import { VanillaSlider } from "./src/vanilla-slider/vanilla-slider.min.js";
 From jsDelivr, which serves GitHub repositories with the right MIME type and CORS headers. Pin a release: `@0.2.0` is fixed, `@0.2` follows the latest 0.2.x patch, `@main` follows every commit, breaking changes included:
 
 ```js
-import { VanillaSlider } from "https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.3.0/src/vanilla-slider/vanilla-slider.min.js";
+import { VanillaSlider } from "https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.4.0/src/vanilla-slider/vanilla-slider.min.js";
 ```
 
 The relative imports resolve against the module URL, so they are fetched from the same place.
@@ -495,7 +495,7 @@ A hand-made copy does not follow updates to [domUtils](https://github.com/gpizzi
 Either way the polyfill stays a separate file, loaded only in browsers without native `scrollend`. Its default URL is `../polyfills/scrollend.polyfill.min.js` relative to the slider file, so you have three choices:
 
 - keep a `polyfills/` folder next to the folder that contains the slider file;
-- point `scrollendPolyfill` to another URL, for example jsDelivr: `https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.3.0/src/polyfills/scrollend.polyfill.min.js`;
+- point `scrollendPolyfill` to another URL, for example jsDelivr: `https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.4.0/src/polyfills/scrollend.polyfill.min.js`;
 - set `scrollendPolyfill: null` to use the built-in timer fallback and ship no extra file at all.
 
 If the file cannot be loaded, the slider logs a warning and uses the timer fallback.

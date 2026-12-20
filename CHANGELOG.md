@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
 ### Added
 
 - `buttonStep: "shift"`: buttons move by one slide, or by a page with the Shift key held (Shift+click, Shift+Enter, Shift+Space).
@@ -60,7 +62,8 @@ First tagged release.
 - One instance per container: a new instance replaces the previous one.
 - Demos (horizontal and vertical) with container-query layouts, resizable frame, event log, add / remove / auto-add slides.
 
-[Unreleased]: https://github.com/gpizzimenti/vanilla-slider/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/gpizzimenti/vanilla-slider/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/gpizzimenti/vanilla-slider/releases/tag/v0.4.0
 [0.3.0]: https://github.com/gpizzimenti/vanilla-slider/releases/tag/v0.3.0
 [0.2.0]: https://github.com/gpizzimenti/vanilla-slider/releases/tag/v0.2.0
 [0.1.0]: https://github.com/gpizzimenti/vanilla-slider/releases/tag/v0.1.0
