@@ -89,9 +89,19 @@ export const VANILLA_SLIDER_DEFAULTS = Object.freeze({
 
 	/**
 	 * What the prev / next buttons move by: "slide" = one slide (goToPrevSlide / goToNextSlide),
-	 * "page" = as many slides as are currently visible (shift()), like the mouse swipe.
+	 * "page" = as many slides as are currently visible (shiftSlides()), like the mouse swipe,
+	 * "shift" = one slide, or a page when the Shift key is held (click, Enter or Space).
 	 */
 	buttonStep: "slide",
+
+	/**
+	 * Keep a prev / next button pressed (mouse, touch, pen, or Enter / Space) for longer than
+	 * 300ms to scroll continuously, with snapping suspended until it is released.
+	 */
+	holdToScroll: true,
+
+	/** Speed of the press-and-hold scroll, in px per second. */
+	holdSpeed: 600,
 
 	/**
 	 * URL of the `scrollend` polyfill, loaded with a dynamic import() only in browsers without
@@ -161,7 +171,7 @@ function mergeOptions(options = {}) {
 		);
 	}
 
-	const BUTTON_STEPS = ["slide", "page"];
+	const BUTTON_STEPS = ["slide", "page", "shift"];
 	const buttonStep = options.buttonStep ?? defaults.buttonStep;
 
 	if (!BUTTON_STEPS.includes(buttonStep)) {
@@ -190,6 +200,14 @@ function mergeOptions(options = {}) {
 						options.scrollendPolyfill
 					? options.scrollendPolyfill
 					: defaults.scrollendPolyfill,
+		holdToScroll:
+			typeof options.holdToScroll === "boolean"
+				? options.holdToScroll
+				: defaults.holdToScroll,
+		holdSpeed:
+			Number.isFinite(options.holdSpeed) && options.holdSpeed > 0
+				? options.holdSpeed
+				: defaults.holdSpeed,
 		shadowRange:
 			Number.isFinite(options.shadowRange) && options.shadowRange > 0
 				? options.shadowRange
@@ -255,8 +273,7 @@ export class VanillaSlider {
 	#onScroll;
 	#onScrollEnd;
 	#onImgLoad;
-	#onBtnPrevClick;
-	#onBtnNextClick;
+	#buttonCleanups = []; // remove the listeners bound by #bindButton
 	#onNativeDragStart;
 	#onPointerDown;
 	#onPointerUp;
@@ -266,6 +283,7 @@ export class VanillaSlider {
 
 	// State
 	#destroyed = false;
+	#holdActive = false; // a press-and-hold scroll is running: snapping must stay suspended
 	#snapped = null; // slide with a temporary inline scroll-snap-align
 	#shadowRaf = 0; // pending requestAnimationFrame id for the shadows
 	#scrollFallback = false; // true when scrollend polyfill failed to load
@@ -288,7 +306,10 @@ export class VanillaSlider {
 	 * @param {string} [options.ariaLabel]
 	 * @param {number} [options.visibleRatio] - 0 < ratio <= 1, default 0.8
 	 * @param {number|null} [options.shadowRange] - px per-edge ramp of the scroll-shadow vars; null = linear progress
-	 * @param {"slide"|"page"} [options.buttonStep] - prev/next buttons move by one slide (default) or one page
+	 * @param {"slide"|"page"|"shift"} [options.buttonStep] - prev/next buttons move by one slide (default),
+	 *   one page, or one slide / a page with Shift held
+	 * @param {boolean} [options.holdToScroll] - default true: press and hold a button to scroll continuously
+	 * @param {number} [options.holdSpeed] - px per second of the press-and-hold scroll, default 600
 	 * @param {(n: number, total: number) => string} [options.slideLabel]
 	 * @param {string|null} [options.scrollendPolyfill] - polyfill URL; null = timer fallback
 	 * @param {Object} [options.ids]      - { btnPrev, btnNext }
@@ -403,30 +424,6 @@ export class VanillaSlider {
 			);
 		};
 
-		this.#onBtnPrevClick = (e) => {
-			if (scrollingContainer.classList.contains(c.scrolling)) {
-				return false;
-			}
-			e.stopPropagation();
-			if (this.#opts.buttonStep === "page") {
-				this.shift(false);
-			} else {
-				this.goToPrevSlide();
-			}
-		};
-
-		this.#onBtnNextClick = (e) => {
-			if (scrollingContainer.classList.contains(c.scrolling)) {
-				return false;
-			}
-			e.stopPropagation();
-			if (this.#opts.buttonStep === "page") {
-				this.shift(true);
-			} else {
-				this.goToNextSlide();
-			}
-		};
-
 		// ── Attach observers & listeners ───────────────────────────────────────────
 
 		this.#resizeObserver = new ResizeObserver(() => this.checkScroller());
@@ -464,13 +461,8 @@ export class VanillaSlider {
 		scrollingContainer.addEventListener(ev.imgLoad, this.#onImgLoad);
 		scrollingContainer.addEventListener("focusin", this.#onFocusIn);
 
-		if (this.#btnPrev) {
-			this.#btnPrev.addEventListener("click", this.#onBtnPrevClick);
-		}
-
-		if (this.#btnNext) {
-			this.#btnNext.addEventListener("click", this.#onBtnNextClick);
-		}
+		this.#bindButton(this.#btnPrev, false);
+		this.#bindButton(this.#btnNext, true);
 
 		this.#setDesktopScroller();
 		this.#loadScrollendPolyfill();
@@ -521,12 +513,13 @@ export class VanillaSlider {
 
 	/**
 	 * Scroll by one "page": as many slides as are currently visible (at least one), forward or
-	 * back. This is what the mouse swipe does, and what the buttons do with buttonStep "page".
+	 * back. This is what the mouse swipe does, and what the buttons do with buttonStep "page" (or
+	 * "shift" with the Shift key held).
 	 * @param {boolean} [forward=true]
 	 * @returns {Element|null} The target slide, or null when there is none in that direction (the
 	 *   container then scrolls to its end or start).
 	 */
-	shift(forward = true) {
+	shiftSlides(forward = true) {
 		if (this.#destroyed) {
 			return null;
 		}
@@ -679,9 +672,11 @@ export class VanillaSlider {
 			document.removeEventListener("pointercancel", this.#onPointerCancel);
 		}
 
-		// Button listeners
-		this.#btnPrev?.removeEventListener("click", this.#onBtnPrevClick);
-		this.#btnNext?.removeEventListener("click", this.#onBtnNextClick);
+		// Button listeners (and any press-and-hold scroll in progress)
+		for (const cleanup of this.#buttonCleanups) {
+			cleanup();
+		}
+		this.#buttonCleanups = [];
 
 		// DOM state cleanup
 		this.#clearSnapped();
@@ -938,6 +933,190 @@ export class VanillaSlider {
 	}
 
 	/**
+	 * Click, keyboard and press-and-hold behaviour of a prev (forward = false) or next button.
+	 * - click / Enter / Space: one slide or one page, according to buttonStep ("shift": a page
+	 *   when the Shift key is held);
+	 * - held longer than HOLD_DELAY (holdToScroll): linear scroll at holdSpeed with snapping
+	 *   suspended, stopped on release or at the end of the list; the click that ends a hold is
+	 *   ignored. Enter / Space act on key release, so a held key neither repeats nor steps first.
+	 */
+	#bindButton(btn, forward) {
+		if (!btn) {
+			return;
+		}
+
+		const HOLD_DELAY = 300;
+		const sc = this.#scrollingContainer;
+		let timer = 0;
+		let raf = 0;
+		let last = 0;
+		let pos = 0;
+		let holding = false;
+		let consumed = false; // this press became a hold: ignore the click that ends it
+		let keyPressed = false;
+		let keyShift = false;
+		let suppressNative = false; // native click dispatched after a key we already handled
+
+		const action = (withShift) => {
+			if (sc.classList.contains(this.#opts.classes.scrolling)) {
+				return;
+			}
+			const step = this.#opts.buttonStep;
+			if (step === "page" || (step === "shift" && withShift)) {
+				this.shiftSlides(forward);
+			} else if (forward) {
+				this.goToNextSlide();
+			} else {
+				this.goToPrevSlide();
+			}
+		};
+
+		const release = () => {
+			clearTimeout(timer);
+			timer = 0;
+			if (!holding) {
+				return;
+			}
+			holding = false;
+			cancelAnimationFrame(raf);
+			raf = 0;
+			this.#holdActive = false;
+			this.#resumeSnap();
+			this.checkScroller();
+		};
+
+		const frame = (time) => {
+			const { scrollPos, scrollSize, clientSize } = this.#axis;
+			const max = Math.max(0, sc[scrollSize] - sc[clientSize]);
+			const dt = last ? Math.min(0.1, (time - last) / 1000) : 1 / 60;
+			last = time;
+			pos = Math.min(max, Math.max(0, pos + (forward ? 1 : -1) * this.#opts.holdSpeed * dt));
+			sc[scrollPos] = pos;
+
+			if (forward ? pos >= max - 0.5 : pos <= 0.5) {
+				release();
+				return;
+			}
+			raf = requestAnimationFrame(frame);
+		};
+
+		const startHold = () => {
+			timer = 0;
+			if (btn.disabled || this.#destroyed) {
+				return;
+			}
+			holding = true;
+			consumed = true;
+			this.#holdActive = true;
+			this.#suspendSnap();
+			this.#clearSnapped();
+			pos = sc[this.#axis.scrollPos];
+			last = 0;
+			raf = requestAnimationFrame(frame);
+		};
+
+		const press = () => {
+			consumed = false;
+			clearTimeout(timer);
+			if (this.#opts.holdToScroll && !btn.disabled) {
+				timer = setTimeout(startHold, HOLD_DELAY);
+			}
+		};
+
+		const onClick = (e) => {
+			e.stopPropagation();
+			if (consumed || suppressNative) {
+				consumed = false;
+				e.preventDefault();
+				return;
+			}
+			action(e.shiftKey);
+		};
+
+		const onPointerDown = (e) => {
+			if (e.pointerType === "mouse" && e.button !== 0) {
+				return;
+			}
+			press();
+			if (this.#opts.holdToScroll) {
+				try {
+					btn.setPointerCapture(e.pointerId);
+				} catch {
+					// capture is a convenience: without it, leaving the button still ends the hold
+				}
+			}
+		};
+
+		const isActivationKey = (e) => e.key === "Enter" || e.key === " ";
+
+		const onKeyDown = (e) => {
+			if (!isActivationKey(e)) {
+				return;
+			}
+			e.preventDefault(); // activation happens on keyup (see below)
+			if (e.repeat || keyPressed) {
+				return;
+			}
+			keyPressed = true;
+			keyShift = e.shiftKey;
+			press();
+		};
+
+		const onKeyUp = (e) => {
+			if (!isActivationKey(e) || !keyPressed) {
+				return;
+			}
+			e.preventDefault();
+			keyPressed = false;
+			const wasHold = holding || consumed;
+			release();
+			consumed = false;
+			if (!wasHold && !btn.disabled) {
+				action(keyShift || e.shiftKey);
+			}
+			suppressNative = true;
+			setTimeout(() => {
+				suppressNative = false;
+			}, 0);
+		};
+
+		const onBlur = () => {
+			keyPressed = false;
+			release();
+		};
+
+		// Touch long-press would open the context menu / callout over the button.
+		const onContextMenu = (e) => {
+			if (timer || holding) {
+				e.preventDefault();
+			}
+		};
+
+		const listeners = [
+			["click", onClick],
+			["pointerdown", onPointerDown],
+			["pointerup", release],
+			["pointercancel", release],
+			["lostpointercapture", release],
+			["keydown", onKeyDown],
+			["keyup", onKeyUp],
+			["blur", onBlur],
+			["contextmenu", onContextMenu],
+		];
+
+		for (const [type, handler] of listeners) {
+			btn.addEventListener(type, handler);
+		}
+
+		this.#buttonCleanups.push(() => {
+			for (const [type, handler] of listeners) {
+				btn.removeEventListener(type, handler);
+			}
+			release();
+		});
+	}
+
+	/**
 	 * Programmatic scroll that cannot be fought by CSS scroll-snap: snapping is suspended on the
 	 * container for the duration of the scroll and resumed on scrollend (see #onScrollEnd), when
 	 * the container sits exactly on the target's inline snap point.
@@ -988,6 +1167,10 @@ export class VanillaSlider {
 	}
 
 	#resumeSnap() {
+		if (this.#holdActive) {
+			return; // a press-and-hold scroll is running; it resumes snapping when released
+		}
+
 		clearTimeout(this.#snapRestoreTimer);
 		this.#snapRestoreTimer = 0;
 
@@ -1097,7 +1280,7 @@ export class VanillaSlider {
 			}, 0);
 
 			if (elapsed <= allowedTime) {
-				this.shift(diff < 0);
+				this.shiftSlides(diff < 0);
 			}
 		};
 

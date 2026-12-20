@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `buttonStep: "shift"`: buttons move by one slide, or by a page with the Shift key held (Shift+click, Shift+Enter, Shift+Space).
+- `holdToScroll` option (default `true`) and `holdSpeed` (px/s, default 600): keeping a prev / next button pressed scrolls continuously with snapping suspended, until release or the end of the list.
+- Demos: "1 slide, Shift+click 1 page" choice in the "Buttons move" select; button styles that prevent touch callouts during a hold.
+
+### Changed
+
+- **Breaking:** `shift()` is renamed `shiftSlides()`, for consistency with `goToSlide()` / `goToNextSlide()` / `goToPrevSlide()`. Same arguments and return value; `shift()` no longer exists.
+- Enter and Space on the prev / next buttons now act on key release (needed for press-and-hold); a held key no longer repeats steps.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

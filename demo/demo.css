@@ -454,6 +454,11 @@ h1 {
 /* ── SLIDER: prev / next buttons ─────────────────────────────────────────── */
 
 .vs-btn {
+	/* press-and-hold: no touch panning, callout or text selection starting on the buttons */
+	touch-action: none;
+	-webkit-touch-callout: none;
+	user-select: none;
+	-webkit-user-select: none;
 	position: absolute;
 	z-index: 1;
 	display: grid;
