@@ -23,6 +23,12 @@
 				<button class="btn" type="button" data-preset data-width="340px" data-height="360px">Small</button>
 				<button class="btn" type="button" data-preset data-width="640px" data-height="360px">Medium</button>
 				<button class="btn" type="button" data-preset data-width="100%" data-height="360px">Large</button>
+				<label class="btn-step">Buttons move
+					<select data-button-step>
+						<option value="slide">1 slide</option>
+						<option value="page">1 page</option>
+					</select>
+				</label>
 				<span class="spacer"></span>
 				<button class="btn" type="button" data-add>Add slide</button>
 				<button class="btn" type="button" data-remove>Remove last</button>
@@ -122,12 +128,16 @@
 			import { VanillaSlider } from "../src/vanilla-slider/vanilla-slider.min.js";
 			import { initDemo } from "./demo.js";
 
-			const slider = new VanillaSlider(document.getElementById("slider"), {
+			const options = {
 				ariaLabel: "Horizontal demo photos",
 				shadowRange: 40, // px, matches --fade (2.5rem) in demo.css
-			});
+			};
 
-			initDemo(document.getElementById("demo"), slider, "vs-h");
+			// The demo re-creates the slider when an option changes (e.g. buttonStep).
+			const create = (extra = {}) =>
+				new VanillaSlider(document.getElementById("slider"), { ...options, ...extra });
+
+			initDemo(document.getElementById("demo"), create(), "vs-h", create);
 		</script>
 	</body>
 </html>

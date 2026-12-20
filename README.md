@@ -4,7 +4,7 @@ ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver v
 `VanillaSlider` turns a scrollable list of slides into a carousel without taking over the scrolling: the browser does the scrolling (and the snapping, if you use CSS `scroll-snap`), the library adds what CSS cannot do on its own. It works with or without scroll-snap: buttons and swipe always align slides exactly, snapping only affects free scrolling with fingers, trackpad or wheel.
 
 - **Horizontal or vertical**: one option (`orientation`), fixed per instance.
-- **Prev / next buttons**, enabled and disabled automatically at the start and end of the list.
+- **Prev / next buttons**, enabled and disabled automatically at the start and end of the list. They move by one slide or, with `buttonStep: "page"`, by as many slides as are in view.
 - **Visibility tracking**: each slide gets an `is-visible` class and fires `show` / `hide` events when at least 80% of it (configurable) is in view. A slide larger than the container counts as visible once it fills it.
 - **Mouse swipe** on desktop (Pointer Events, mouse only: touch and pen keep native scrolling). The click that ends a swipe does not activate links inside the slides.
 - **Auto-refresh**: slides added, removed or moved at runtime are picked up by a `MutationObserver`.
@@ -32,6 +32,7 @@ Live demo: https://gpizzimenti.github.io/vanilla-slider/demo/ — see [Demos](#d
   - [Renaming classes and variables](#renaming-classes-and-variables)
   - [Adding slides at runtime](#adding-slides-at-runtime)
   - [Going to a given slide](#going-to-a-given-slide)
+  - [Moving by a page](#moving-by-a-page)
   - [Cleaning up](#cleaning-up)
 - [Demos](#demos)
 - [Public API](#public-api)
@@ -60,6 +61,7 @@ All options are optional. Defaults are exported as `VANILLA_SLIDER_DEFAULTS`. Un
 | `orientation` | `"horizontal"` \| `"vertical"` | `"horizontal"` | Scroll axis, fixed for the lifetime of the instance. Vertical needs a container with a constrained height and `overflow-y: auto`. |
 | `visibleRatio` | `number` (0 < n ≤ 1) | `0.8` | Fraction of a slide that must be in view to count as visible. Measured along the scroll axis against `min(slide size, container size)`. |
 | `shadowRange` | `number` (px, > 0) \| `null` | `null` | How the scroll-shadow variables are computed (see [Styling hooks](#styling-hooks)). A number: each variable goes from 0 to 1 over that many pixels from its own edge, independently of the content length. `null`: linear scroll progress over the whole range. |
+| `buttonStep` | `"slide"` \| `"page"` | `"slide"` | What the prev / next buttons move by: one slide (`goToPrevSlide` / `goToNextSlide`) or one page, i.e. as many slides as are currently visible (`shift()`), like the mouse swipe. |
 | `applyAria` | `boolean` | `true` | Add ARIA roles and labels (see [Accessibility](#accessibility)). `false` writes no ARIA attribute at all. |
 | `ariaLabel` | `string` | `"Carousel"` | Accessible name of the container. Ignored if the container already has `aria-label` or `aria-labelledby`. |
 | `slideLabel` | `(n, total) => string` | `` (n, total) => `${n} of ${total}` `` | Accessible name of each slide. Ignored for slides with their own `aria-label` / `aria-labelledby`. Renumbered on every refresh. |
@@ -272,6 +274,16 @@ slider.goToSlide(slide);                // by element
 
 The index is 0-based and counts only the slides. It returns the target slide, or `null` (and does not scroll) when there is no such slide.
 
+### Moving by a page
+
+```js
+slider.shift();        // forward by as many slides as are in view
+slider.shift(false);   // back by a page
+
+// make the prev / next buttons move by a page too
+new VanillaSlider(container, { buttonStep: "page" });
+```
+
 ### Cleaning up
 
 ```js
@@ -306,8 +318,9 @@ Exports: `VanillaSlider` (class) and `VANILLA_SLIDER_DEFAULTS` (frozen object wi
 
 | Method | Description |
 | --- | --- |
-| `goToNextSlide(skip = 1)` | Scrolls forward to the slide `skip` positions after the last visible one, aligned to the end edge. At the end of the list, scrolls to the end. |
-| `goToPrevSlide(skip = 1)` | Scrolls back to the slide `skip` positions before the first visible one, aligned to the start edge. At the start, scrolls to the start. |
+| `goToNextSlide(skip = 1)` | Scrolls forward to the slide `skip` positions after the last visible one, aligned to the end edge. Returns that slide; at the end of the list scrolls to the end and returns `null`. |
+| `goToPrevSlide(skip = 1)` | Scrolls back to the slide `skip` positions before the first visible one, aligned to the start edge. Returns that slide; at the start scrolls to the start and returns `null`. |
+| `shift(forward = true)` | Scrolls by one page: as many slides as are currently visible (at least one), forward or back. Used by the mouse swipe and by the buttons with `buttonStep: "page"`. Returns the target slide or `null`, like the two methods above. |
 | `goToSlide(target, { align = "start" } = {})` | Scrolls to a slide given by 0-based index (negative counts from the end, `-1` is the last) or by element, aligned to the `start` or `end` edge. Near the ends of the list the scroll is clamped, so the slide may not reach that edge. Returns the slide, or `null` if there is no such slide. |
 | `checkScroller(checkCallback?, changeCallback?)` | Re-evaluates whether the container can scroll back or forward and updates classes, buttons and progress variables. Both callbacks receive `(canGoBack, canGoForward, container)`; `changeCallback` runs only when the state changed. |
 | `refresh()` | Re-scans the slides: visibility, ARIA labels, scroll state. Called automatically on DOM changes. |
@@ -357,8 +370,9 @@ The `disabled` attribute on the prev/next buttons is toggled by the slider.
 ## Behaviour details
 
 - **Buttons lookup**: inside the container first (by class), then inside its parent element, then by id in the whole document as a last resort. With several sliders on a page, keep each pair of buttons next to its own container.
-- **Buttons** are ignored while the container is scrolling, so repeated clicks do not stack.
-- **Mouse swipe**: a horizontal (or vertical) drag of at least 50px completed within 500ms moves by as many slides as are currently visible. Native image and link dragging is disabled inside the container for this to work.
+- **Buttons** are ignored while the container is scrolling, so repeated clicks do not stack. They call `goToPrevSlide()` / `goToNextSlide()`, or `shift(false)` / `shift()` with `buttonStep: "page"`.
+- **No visible slide**: when no slide reaches `visibleRatio` (scrolled halfway between two slides, or inside a slide larger than the container), the partially visible slide in the direction of travel counts as the first step, so navigation completes it instead of skipping it.
+- **Mouse swipe**: a horizontal (or vertical) drag of at least 50px completed within 500ms calls `shift()`, moving by as many slides as are currently visible. Native image and link dragging is disabled inside the container for this to work.
 - **Scrolling** uses `scrollTo()` on the container only, so the page never jumps. With CSS scroll-snap, snapping is suspended on the container (inline `scroll-snap-type: none`) for the duration of a button, swipe or focus scroll, and restored when it ends; your own inline `scroll-snap-type`, if any, is preserved. The target slide keeps an inline `scroll-snap-align` matching how it was aligned (`start` going back, `end` going forward), so the browser does not re-snap it away, not even on resize. That inline value is replaced at the next navigation and removed by `destroy()`.
 - **Reduced motion**: with `prefers-reduced-motion: reduce` scrolling is instant. If your CSS sets `scroll-behavior: smooth` on the container, reset it in the same media query.
 - **`scrollend`**: browsers without the native event get the polyfill (see `scrollendPolyfill`); if it fails to load, or the option is `null`, a 150ms debounce on `scroll` takes its place.

@@ -44,14 +44,24 @@ function createSlide(prefix) {
  * @param {HTMLElement} root   - element containing the demo (frame, toolbar, log)
  * @param {object} slider      - the VanillaSlider instance (exposed on window for the console)
  * @param {string} prefix      - picsum seed prefix for added slides
+ * @param {(extra?: object) => object} [create] - builds a new slider with extra options (used by the "Buttons move" select)
  */
-export function initDemo(root, slider, prefix) {
+export function initDemo(root, slider, prefix, create) {
 	const frame = root.querySelector(".vs-frame");
 	const track = root.querySelector(".vs__track");
 	const readout = root.querySelector("[data-readout]");
 	const log = root.querySelector("[data-log]");
 
 	window.slider = slider;
+
+	// Button step: options are read at construction, so the slider is re-created with the new value.
+	const stepSelect = root.querySelector("[data-button-step]");
+	if (stepSelect && create) {
+		stepSelect.addEventListener("change", () => {
+			window.slider.destroy();
+			window.slider = create({ buttonStep: stepSelect.value });
+		});
+	}
 
 	// Library version, from the instance getter.
 	const nav = document.querySelector(".site-nav");

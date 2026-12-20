@@ -88,6 +88,12 @@ export const VANILLA_SLIDER_DEFAULTS = Object.freeze({
 	shadowRange: null,
 
 	/**
+	 * What the prev / next buttons move by: "slide" = one slide (goToPrevSlide / goToNextSlide),
+	 * "page" = as many slides as are currently visible (shift()), like the mouse swipe.
+	 */
+	buttonStep: "slide",
+
+	/**
 	 * URL of the `scrollend` polyfill, loaded with a dynamic import() only in browsers without
 	 * native support. Resolved relative to this module, so it works when the library is served
 	 * together with its `polyfills/` folder (repo, GitHub Pages, jsDelivr). Set to null to skip
@@ -155,7 +161,19 @@ function mergeOptions(options = {}) {
 		);
 	}
 
+	const BUTTON_STEPS = ["slide", "page"];
+	const buttonStep = options.buttonStep ?? defaults.buttonStep;
+
+	if (!BUTTON_STEPS.includes(buttonStep)) {
+		console.warn(
+			`VanillaSlider: invalid buttonStep "${buttonStep}", using "${defaults.buttonStep}".`,
+		);
+	}
+
 	const merged = {
+		buttonStep: BUTTON_STEPS.includes(buttonStep)
+			? buttonStep
+			: defaults.buttonStep,
 		orientation: Object.hasOwn(AXES, orientation)
 			? orientation
 			: defaults.orientation,
@@ -270,6 +288,7 @@ export class VanillaSlider {
 	 * @param {string} [options.ariaLabel]
 	 * @param {number} [options.visibleRatio] - 0 < ratio <= 1, default 0.8
 	 * @param {number|null} [options.shadowRange] - px per-edge ramp of the scroll-shadow vars; null = linear progress
+	 * @param {"slide"|"page"} [options.buttonStep] - prev/next buttons move by one slide (default) or one page
 	 * @param {(n: number, total: number) => string} [options.slideLabel]
 	 * @param {string|null} [options.scrollendPolyfill] - polyfill URL; null = timer fallback
 	 * @param {Object} [options.ids]      - { btnPrev, btnNext }
@@ -389,7 +408,11 @@ export class VanillaSlider {
 				return false;
 			}
 			e.stopPropagation();
-			this.goToPrevSlide();
+			if (this.#opts.buttonStep === "page") {
+				this.shift(false);
+			} else {
+				this.goToPrevSlide();
+			}
 		};
 
 		this.#onBtnNextClick = (e) => {
@@ -397,7 +420,11 @@ export class VanillaSlider {
 				return false;
 			}
 			e.stopPropagation();
-			this.goToNextSlide();
+			if (this.#opts.buttonStep === "page") {
+				this.shift(true);
+			} else {
+				this.goToNextSlide();
+			}
 		};
 
 		// ── Attach observers & listeners ───────────────────────────────────────────
@@ -452,51 +479,64 @@ export class VanillaSlider {
 	// ── Public API ───────────────────────────────────────────────────────────────
 
 	/**
-	 * Scroll to the previous slide.
+	 * Scroll to the previous slide: the one `skip` positions before the first visible one,
+	 * aligned to the start edge.
 	 * @param {number} [skip=1]
+	 * @returns {Element|null} The target slide, or null when there is none before (the container
+	 *   then scrolls to its start).
 	 */
 	goToPrevSlide(skip = 1) {
-		const sc = this.#scrollingContainer;
-		const firstVisibleSlide = sc.querySelector(this.#sel.visibleSlide);
-		const previousHiddenSlides = firstVisibleSlide
-			? getSiblings(firstVisibleSlide, false, skip, this.#sel.slide)
-			: null;
-		const slideToGo = previousHiddenSlides?.length
-			? previousHiddenSlides.reverse()[0]
-			: null;
+		const slideToGo = this.#targetSlide(false, skip);
 
 		if (slideToGo) {
 			this.#scrollToSlide(slideToGo, "start");
-		} else {
-			// Button state is updated by checkScroller() on scrollend.
-			this.#scrollContainerTo(0);
+			return slideToGo;
 		}
+
+		// Button state is updated by checkScroller() on scrollend.
+		this.#scrollContainerTo(0);
+		return null;
 	}
 
 	/**
-	 * Scroll to the next slide.
+	 * Scroll to the next slide: the one `skip` positions after the last visible one, aligned to
+	 * the end edge.
 	 * @param {number} [skip=1]
+	 * @returns {Element|null} The target slide, or null when there is none after (the container
+	 *   then scrolls to its end).
 	 */
 	goToNextSlide(skip = 1) {
 		const sc = this.#scrollingContainer;
-
-		const visibleSlides = sc.querySelectorAll(this.#sel.visibleSlide);
-		const lastVisibleSlide = visibleSlides.length
-			? visibleSlides[visibleSlides.length - 1]
-			: null;
-		const nextHiddenSlides = lastVisibleSlide
-			? getSiblings(lastVisibleSlide, true, skip, this.#sel.slide)
-			: null;
-		const slideToGo = nextHiddenSlides?.length
-			? nextHiddenSlides.reverse()[0]
-			: null;
+		const slideToGo = this.#targetSlide(true, skip);
 
 		if (slideToGo) {
 			this.#scrollToSlide(slideToGo, "end");
-		} else {
-			// Button state is updated by checkScroller() on scrollend.
-			this.#scrollContainerTo(sc[this.#axis.scrollSize]);
+			return slideToGo;
 		}
+
+		// Button state is updated by checkScroller() on scrollend.
+		this.#scrollContainerTo(sc[this.#axis.scrollSize]);
+		return null;
+	}
+
+	/**
+	 * Scroll by one "page": as many slides as are currently visible (at least one), forward or
+	 * back. This is what the mouse swipe does, and what the buttons do with buttonStep "page".
+	 * @param {boolean} [forward=true]
+	 * @returns {Element|null} The target slide, or null when there is none in that direction (the
+	 *   container then scrolls to its end or start).
+	 */
+	shift(forward = true) {
+		if (this.#destroyed) {
+			return null;
+		}
+
+		const visible = this.#scrollingContainer.querySelectorAll(
+			this.#sel.visibleSlide,
+		).length;
+		const skip = Math.max(1, visible);
+
+		return forward ? this.goToNextSlide(skip) : this.goToPrevSlide(skip);
 	}
 
 	/**
@@ -839,6 +879,40 @@ export class VanillaSlider {
 	}
 
 	/**
+	 * The slide `skip` positions forward (or back) from the visible ones, or null at the end (or
+	 * start) of the list. Counts from the last (or first) visible slide. When no slide reaches
+	 * visibleRatio (scrolled halfway between slides, or inside a slide larger than the container),
+	 * the partially visible slide in that direction counts as the first step, so navigation
+	 * completes it instead of jumping past it, or to the start or end of the list.
+	 */
+	#targetSlide(forward, skip) {
+		const sc = this.#scrollingContainer;
+		const steps = Math.max(1, Math.floor(skip) || 1);
+		const visible = sc.querySelectorAll(this.#sel.visibleSlide);
+
+		if (visible.length) {
+			const from = forward ? visible[visible.length - 1] : visible[0];
+			return getSiblings(from, forward, steps, this.#sel.slide).at(-1) ?? null;
+		}
+
+		const { start, end } = this.#axis;
+		const view = sc.getBoundingClientRect();
+		const overlapping = [...sc.querySelectorAll(this.#sel.slide)].filter((slide) => {
+			const rect = slide.getBoundingClientRect();
+			return rect[end] > view[start] && rect[start] < view[end];
+		});
+		const partial = forward ? overlapping.at(-1) : overlapping[0];
+
+		if (!partial) {
+			return null;
+		}
+
+		return steps === 1
+			? partial
+			: (getSiblings(partial, forward, steps - 1, this.#sel.slide).at(-1) ?? partial);
+	}
+
+	/**
 	 * Scroll only the container (never ancestors / the page), aligning the slide to the start
 	 * or end edge of the container's visible area. The target gets an inline scroll-snap-align
 	 * matching the alignment, so CSS scroll-snap (if any) keeps it there once snapping resumes;
@@ -1023,15 +1097,7 @@ export class VanillaSlider {
 			}, 0);
 
 			if (elapsed <= allowedTime) {
-				const nrVisibleSlides = sc.querySelectorAll(
-					this.#sel.visibleSlide,
-				).length;
-
-				if (diff > 0) {
-					this.goToPrevSlide(nrVisibleSlides);
-				} else {
-					this.goToNextSlide(nrVisibleSlides);
-				}
+				this.shift(diff < 0);
 			}
 		};
 

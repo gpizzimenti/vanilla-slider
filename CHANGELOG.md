@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `shift(forward = true)` public method: scrolls by one page (as many slides as are visible, at least one). The mouse swipe now calls it.
+- `buttonStep` option, `"slide"` (default, unchanged behaviour) or `"page"`: what the prev / next buttons move by.
+- `goToPrevSlide()` and `goToNextSlide()` return the target slide, or `null` when they scroll to the start / end of the list.
+- Demos: "Buttons move: 1 slide / 1 page" select.
+
+### Fixed
+
+- With no slide reaching `visibleRatio` (scrolled halfway between slides, or inside a slide larger than the container), the buttons and the swipe jumped to the start or end of the list. The partially visible slide in the direction of travel is now the first step.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

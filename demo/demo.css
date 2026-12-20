@@ -156,6 +156,22 @@ h1 {
 	color: var(--fg);
 }
 
+.btn-step {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	font-size: 0.9rem;
+}
+
+.btn-step select {
+	padding: 0.25rem 0.4rem;
+	font: inherit;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--card);
+	color: var(--fg);
+}
+
 .readout {
 	font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 	font-size: 0.85rem;
