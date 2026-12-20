@@ -8,12 +8,12 @@ ES module carousel on native CSS scroll-snap/vanilla JS : IntersectionObserver v
 - **Visibility tracking**: each slide gets an `is-visible` class and fires `show` / `hide` events when at least 80% of it (configurable) is in view. A slide larger than the container counts as visible once it fills it.
 - **Mouse swipe** on desktop (Pointer Events, mouse only: touch and pen keep native scrolling). The click that ends a swipe does not activate links inside the slides.
 - **Auto-refresh**: slides added, removed or moved at runtime are picked up by a `MutationObserver`.
-- **Scroll progress** exposed as two CSS custom properties, ready for edge shadows or fades.
+- **Scroll progress** exposed as two CSS custom properties, ready for edge shadows or fades: linear over the whole scroll, or per edge over a fixed distance (`shadowRange`), so the fades behave the same with 5 slides or 500.
 - **Accessibility**: WAI-ARIA APG carousel roles and labels, `aria-hidden` on slides out of view, keyboard focus moving into a hidden slide scrolls it into view, `prefers-reduced-motion` respected. Everything ARIA can be turned off.
 - **Configurable identifiers**: every class name, CSS variable, id and custom event name can be renamed.
 - **No build step, no runtime dependencies**: plain ES modules, about 15 KB minified including the helper module. A `scrollend` polyfill is loaded on demand only where the browser lacks the event.
 
-Version: 0.1.0, returned as `vanillasliderVersion` by the container's `dataset` once a slider is initialized (`data-vanillaslider-version` attribute), and as `VanillaSlider.version` (see [Versioning](#versioning)).
+Version: 0.2.0, returned as `vanillasliderVersion` by the container's `dataset` once a slider is initialized (`data-vanillaslider-version` attribute), and as `VanillaSlider.version` (see [Versioning](#versioning)).
 
 Live demo: https://gpizzimenti.github.io/vanilla-slider/demo/ — see [Demos](#demos).
 
@@ -59,6 +59,7 @@ All options are optional. Defaults are exported as `VANILLA_SLIDER_DEFAULTS`. Un
 | --- | --- | --- | --- |
 | `orientation` | `"horizontal"` \| `"vertical"` | `"horizontal"` | Scroll axis, fixed for the lifetime of the instance. Vertical needs a container with a constrained height and `overflow-y: auto`. |
 | `visibleRatio` | `number` (0 < n ≤ 1) | `0.8` | Fraction of a slide that must be in view to count as visible. Measured along the scroll axis against `min(slide size, container size)`. |
+| `shadowRange` | `number` (px, > 0) \| `null` | `null` | How the scroll-shadow variables are computed (see [Styling hooks](#styling-hooks)). A number: each variable goes from 0 to 1 over that many pixels from its own edge, independently of the content length. `null`: linear scroll progress over the whole range. |
 | `applyAria` | `boolean` | `true` | Add ARIA roles and labels (see [Accessibility](#accessibility)). `false` writes no ARIA attribute at all. |
 | `ariaLabel` | `string` | `"Carousel"` | Accessible name of the container. Ignored if the container already has `aria-label` or `aria-labelledby`. |
 | `slideLabel` | `(n, total) => string` | `` (n, total) => `${n} of ${total}` `` | Accessible name of each slide. Ignored for slides with their own `aria-label` / `aria-labelledby`. Renumbered on every refresh. |
@@ -75,8 +76,8 @@ All options are optional. Defaults are exported as `VANILLA_SLIDER_DEFAULTS`. Un
 | `classes.scrollendPolyfilled` | `string` | `"scrollend-polyfilled"` | On the container when the polyfill was loaded. |
 | `classes.btnPrev` | `string` | `"btn-prev"` | Class of the previous button. |
 | `classes.btnNext` | `string` | `"btn-next"` | Class of the next button. |
-| `cssVars.shadowTop` | `string` | `"--scrollshadow-opacity-top"` | Scroll progress, 0 at the start, 1 at the end. Written on the container. |
-| `cssVars.shadowBottom` | `string` | `"--scrollshadow-opacity-bottom"` | `1 - progress`, or 0 when the content does not overflow. |
+| `cssVars.shadowTop` | `string` | `"--scrollshadow-opacity-top"` | Start-edge shadow, 0 when scrolled to the start. Without `shadowRange`: scroll progress (0 → 1). With it: `min(1, scrolled / shadowRange)`. Written on the container. |
+| `cssVars.shadowBottom` | `string` | `"--scrollshadow-opacity-bottom"` | End-edge shadow, 0 when scrolled to the end. Without `shadowRange`: `1 - progress`. With it: `min(1, remaining / shadowRange)`. Both are 0 when the content does not overflow. |
 | `events.show` | `string` | `"show"` | Name of the event fired when a slide becomes visible. |
 | `events.hide` | `string` | `"hide"` | Name of the event fired when a slide stops being visible. |
 | `events.imgLoad` | `string` | `"img-load"` | Name of the event the container listens to for a re-check (see [Events](#events)). |
@@ -114,10 +115,10 @@ From a copy of the repository:
 import { VanillaSlider } from "./src/vanilla-slider/vanilla-slider.min.js";
 ```
 
-From jsDelivr, which serves GitHub repositories with the right MIME type and CORS headers. Pin a release: `@0.1.0` is fixed, `@0.1` follows the latest 0.1.x patch, `@main` follows every commit, breaking changes included:
+From jsDelivr, which serves GitHub repositories with the right MIME type and CORS headers. Pin a release: `@0.2.0` is fixed, `@0.2` follows the latest 0.2.x patch, `@main` follows every commit, breaking changes included:
 
 ```js
-import { VanillaSlider } from "https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.1.0/src/vanilla-slider/vanilla-slider.min.js";
+import { VanillaSlider } from "https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.2.0/src/vanilla-slider/vanilla-slider.min.js";
 ```
 
 The relative imports resolve against the module URL, so they are fetched from the same place.
@@ -322,7 +323,18 @@ Classes on the **container** (default names):
 
 Class on the **slides**: `is-visible`.
 
-CSS custom properties on the **container**: `--scrollshadow-opacity-top` (scroll progress 0 → 1) and `--scrollshadow-opacity-bottom` (1 → 0). For example, an edge fade:
+CSS custom properties on the **container**: `--scrollshadow-opacity-top` (start edge) and `--scrollshadow-opacity-bottom` (end edge), each 0 when there is nothing more to scroll on that side and up to 1 otherwise.
+
+How they grow depends on `shadowRange`:
+
+- `null` (default): linear over the whole scroll, `top = progress` and `bottom = 1 - progress`. The start shadow is fully on only at the very end. With long content (many or small slides) one screen of scrolling moves it by a few percent, so a start fade can stay almost invisible.
+- a number of pixels: each shadow reaches 1 once its edge is that far from the end of the content, whatever the content length. Match it to the fade length used in CSS (e.g. `40` for `2.5rem`).
+
+```js
+new VanillaSlider(container, { shadowRange: 40 });
+```
+
+For example, an edge fade:
 
 ```css
 .slider {
@@ -337,6 +349,8 @@ CSS custom properties on the **container**: `--scrollshadow-opacity-top` (scroll
 	);
 }
 ```
+
+Declare the derived variables (`--fade-start` / `--fade-end` above) on the **container itself**, not on an ancestor. A `var()` inside a custom property is resolved on the element that declares it, and descendants inherit the result: declared on a wrapper, they would read the wrapper's (missing) value once and never see the updates the slider writes on the container.
 
 The `disabled` attribute on the prev/next buttons is toggled by the slider.
 
@@ -445,7 +459,7 @@ A hand-made copy does not follow updates to [domUtils](https://github.com/gpizzi
 Either way the polyfill stays a separate file, loaded only in browsers without native `scrollend`. Its default URL is `../polyfills/scrollend.polyfill.min.js` relative to the slider file, so you have three choices:
 
 - keep a `polyfills/` folder next to the folder that contains the slider file;
-- point `scrollendPolyfill` to another URL, for example jsDelivr: `https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.1.0/src/polyfills/scrollend.polyfill.min.js`;
+- point `scrollendPolyfill` to another URL, for example jsDelivr: `https://cdn.jsdelivr.net/gh/gpizzimenti/vanilla-slider@0.2.0/src/polyfills/scrollend.polyfill.min.js`;
 - set `scrollendPolyfill: null` to use the built-in timer fallback and ship no extra file at all.
 
 If the file cannot be loaded, the slider logs a warning and uses the timer fallback.
@@ -461,10 +475,10 @@ The version can be read in four ways:
 ```js
 import { VanillaSlider, VERSION } from "./src/vanilla-slider/vanilla-slider.min.js";
 
-VERSION;                                  // "0.1.0"
-VanillaSlider.version;                    // "0.1.0"
-slider.version;                           // "0.1.0"
-container.dataset.vanillasliderVersion;   // "0.1.0", set on init, removed by destroy()
+VERSION;                                  // "0.2.0"
+VanillaSlider.version;                    // "0.2.0"
+slider.version;                           // "0.2.0"
+container.dataset.vanillasliderVersion;   // "0.2.0", set on init, removed by destroy()
 ```
 
 The `data-vanillaslider-version` attribute also makes it visible in the browser's element inspector. The minified file starts with a `/*! vanilla-slider v0.1.0 … */` banner.

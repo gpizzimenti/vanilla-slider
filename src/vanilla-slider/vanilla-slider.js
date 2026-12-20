@@ -1,8 +1,8 @@
-/*! vanilla-slider v0.1.0 | MIT License | https://github.com/gpizzimenti/vanilla-slider */
+/*! vanilla-slider v0.2.0 | MIT License | https://github.com/gpizzimenti/vanilla-slider */
 import { getSiblings, isScrollable } from "../domUtils/domUtils.min.js";
 
 /** Library version (SemVer). Written by scripts/set-version.mjs on `npm version`. */
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 
 /*-----------------------------------------------------------------------------------------------*/
 
@@ -78,6 +78,14 @@ export const VANILLA_SLIDER_DEFAULTS = Object.freeze({
 
 	/** Accessible name of each slide (used only if the slide has no aria-label/-labelledby). */
 	slideLabel: (n, total) => `${n} of ${total}`,
+
+	/**
+	 * Distance in px from each edge over which the scroll-shadow variables ramp from 0 to 1, so
+	 * each edge shadow depends on how far that edge is from the content's end. null keeps the
+	 * legacy behaviour: linear scroll progress over the whole range (top = progress,
+	 * bottom = 1 - progress).
+	 */
+	shadowRange: null,
 
 	/**
 	 * URL of the `scrollend` polyfill, loaded with a dynamic import() only in browsers without
@@ -164,6 +172,10 @@ function mergeOptions(options = {}) {
 						options.scrollendPolyfill
 					? options.scrollendPolyfill
 					: defaults.scrollendPolyfill,
+		shadowRange:
+			Number.isFinite(options.shadowRange) && options.shadowRange > 0
+				? options.shadowRange
+				: defaults.shadowRange,
 		visibleRatio:
 			Number.isFinite(options.visibleRatio) &&
 			options.visibleRatio > 0 &&
@@ -257,6 +269,7 @@ export class VanillaSlider {
 	 * @param {boolean} [options.applyAria] - default true; false = no ARIA attributes at all
 	 * @param {string} [options.ariaLabel]
 	 * @param {number} [options.visibleRatio] - 0 < ratio <= 1, default 0.8
+	 * @param {number|null} [options.shadowRange] - px per-edge ramp of the scroll-shadow vars; null = linear progress
 	 * @param {(n: number, total: number) => string} [options.slideLabel]
 	 * @param {string|null} [options.scrollendPolyfill] - polyfill URL; null = timer fallback
 	 * @param {Object} [options.ids]      - { btnPrev, btnNext }
@@ -939,11 +952,26 @@ export class VanillaSlider {
 			const { shadowTop, shadowBottom } = this.#opts.cssVars;
 			const { scrollSize, clientSize, scrollPos } = this.#axis;
 			const maxScroll = sc[scrollSize] - sc[clientSize];
-			const progress =
-				maxScroll > 0 ? Math.min(1, Math.max(0, sc[scrollPos] / maxScroll)) : 0;
+			const range = this.#opts.shadowRange;
+			let top = 0;
+			let bottom = 0;
 
-			sc.style.setProperty(shadowTop, progress);
-			sc.style.setProperty(shadowBottom, maxScroll > 0 ? 1 - progress : 0);
+			if (maxScroll > 0) {
+				const pos = Math.min(maxScroll, Math.max(0, sc[scrollPos]));
+
+				if (range) {
+					// Per-edge: each shadow reaches 1 once that edge is `range` px from the end.
+					top = Math.min(1, pos / range);
+					bottom = Math.min(1, (maxScroll - pos) / range);
+				} else {
+					// Legacy: linear progress over the whole scroll range.
+					top = pos / maxScroll;
+					bottom = 1 - top;
+				}
+			}
+
+			sc.style.setProperty(shadowTop, top);
+			sc.style.setProperty(shadowBottom, bottom);
 		});
 	}
 

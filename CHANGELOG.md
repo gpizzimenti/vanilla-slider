@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+### Added
+
+- `shadowRange` option (px): the scroll-shadow variables ramp from 0 to 1 over that distance from each edge, independently of the content length, so edge fades stay visible with many or small slides. Default `null` keeps the linear scroll-progress behaviour.
+- README: note on declaring variables derived from the scroll-shadow properties on the container itself.
+- Demos use `shadowRange: 40`, matching their 2.5rem fade.
+
 ## [0.1.0] - 2026-12-19
 
 First tagged release.
@@ -28,5 +36,6 @@ First tagged release.
 - One instance per container: a new instance replaces the previous one.
 - Demos (horizontal and vertical) with container-query layouts, resizable frame, event log, add / remove / auto-add slides.
 
-[Unreleased]: https://github.com/gpizzimenti/vanilla-slider/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/gpizzimenti/vanilla-slider/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/gpizzimenti/vanilla-slider/releases/tag/v0.2.0
 [0.1.0]: https://github.com/gpizzimenti/vanilla-slider/releases/tag/v0.1.0

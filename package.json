@@ -1,6 +1,6 @@
 {
 	"name": "vanilla-slider",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"description": "ES module carousel on native CSS scroll-snap/vanilla JS: IntersectionObserver visibility, MutationObserver auto-refresh, Pointer Events swipe, reduced-motion support, APG ARIA.",
 	"type": "module",
